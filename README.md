@@ -2,9 +2,9 @@
 
 **Version 0.51** - in-game diagnostics, follower/PAC/REST H fixes (0.50: real stair stepping, analytical leg IK, robust bone detection)
 
-Inverse kinematics foot placement system for Garry's Mod that makes player models adapt to terrain naturally.
+**Version 0.51** · [Changelog](CHANGELOG.md)
 
-## Features
+## What it does
 
 - Analytical two-bone leg IK (law of cosines) that hits the exact foot target, rig-axis independent
 - Procedural stair gait: one stair per step, alternating feet, toe-clearance arcs (up and down)
@@ -176,17 +176,20 @@ our manipulation and the final bones did not behave as assumed. Events (`foreign
 - Remote players no longer read 0 for every param before the server has networked them.
 - Client re-sends its config periodically so a rate-limited update can't leave the server out of sync.
 
-## Development Status
+| Page | What's there |
+| --- | --- |
+| Quick setup | Main switches, debug overlay, four style presets (Default, Subtle, Responsive, Grounded), live status |
+| Ground, Legs & feet, Stairs, Body, Automation | Every setting with a plain explanation; a blue bar marks changed values, the arrow resets one |
+| Performance | IK on other players and up to which distance (client only, not sent to the server) |
+| Presets | Save, load and delete your own setups (`garrysmod/data/ik_foot_presets.txt`) |
+| Diagnostics | Status, overlay, report / dump / recording buttons |
+| About | Version, credits, command list |
 
 Version 0.50. Feedback welcome.
 
-## Console Commands
+## Console variables
 
-- `ik_foot_menu` - Opens the configuration menu
-- `ik_foot_hard_reset` - Nuclear reset of all IK state
-- `!ikfoot` or `/ikfoot` - Chat commands to open menu
-
-## Configuration Variables
+Values marked *(ref)* are in units of a reference 45 unit leg and scale with the model automatically.
 
 Values marked *(ref)* are in reference-skeleton units (45 unit leg) and scale with the model automatically.
 
@@ -292,77 +295,135 @@ state desynced / model changed / something (PAC3, probably) touched bones
 - change back
 - `ik_foot 1`
 
-**fix (nuclear option):**
-- `ik_foot_hard_reset`
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot` | 1 | 0-1 | The whole system on or off for your character |
+| `ik_foot_lean` | 0 | 0-1 | Lean the upper body into turns, acceleration and up stairs |
+| `ik_foot_debug` | 0 | 0-2 | Debug overlay: off / basic / detailed |
+| `ik_foot_smoothing` | 17 | 1-50 | How fast body and feet follow the ground (higher = snappier) |
 
-yes this actually fixes most problems. dont ask.
+### Ground
 
----
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot_ground_distance` | 70 | 20-100 | How far down the feet look for ground *(ref)* |
+| `ik_foot_trace_start_offset` | 30 | 20-40 | Where above the feet the ground search starts *(ref)* |
+| `ik_foot_sole_offset` | 0 | -3-5 | Extra height between foot bone and ground, on top of the automatic value |
+| `ik_foot_anti_clip` | 1 | 0-1 | A foot over an edge rests on top of it instead of sinking in |
+| `ik_foot_moving_surface_max_speed` | 45 | 5-180 | Ground faster than this (lifts, vehicles) gets no stair steps or foot locks |
 
-### Character leaning forward / doing the michael jackson thing
+### Legs & feet
 
-**what's happening:**
-body leans forward, feet stay behind like physics gave up
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot_leg_length` | 0 | 0-80 | Leg length override; 0 = measured from the model (recommended) |
+| `ik_foot_rotation_scale` | 0.8 | 0-1 | How much feet turn to lie flat on a slope |
+| `ik_foot_rotation_smoothing` | 20 | 1-60 | How fast the feet turn to match the ground |
+| `ik_foot_lock_strength` | 0.85 | 0.1-2 | How firmly a planted foot stays where it landed |
+| `ik_foot_release_speed` | 65 | 5-200 | How fast the animation must move a planted foot to let it go |
 
-**why:**
-body drop or crouch transition got weird
+### Stairs
 
-**fix:**
-- lower `ik_foot_extra_body_drop`
-- lower `ik_foot_extra_body_drop_uneven`
-- check `ik_foot_max_body_drop`
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot_stair_stepper` | 1 | 0-1 | Put every foot on a real tread instead of the animation's stride |
+| `ik_foot_stair_treads_per_step` | 1 | 1-3 | Minimum treads per step |
+| `ik_foot_stair_max_cadence` | 8 | 3-16 | Steps per second before more treads per step are taken |
+| `ik_foot_stair_step_lift` | 3 | 0-10 | Clearance over the next tread's edge *(ref)* |
+| `ik_foot_stair_step_min_height` | 3 | 1-12 | Smaller height differences are not stair steps *(ref)* |
+| `ik_foot_stair_step_max_height` | 20 | 8-36 | Larger height differences are ledges, not stair steps *(ref)* |
 
----
+### Body
 
-### Feet jittering when standing still
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot_max_body_drop` | 24 | 5-40 | Deepest crouch to keep both feet on the ground *(ref)* |
+| `ik_foot_uneven_drop_scale` | 0.15 | 0-1 | Extra crouch when the feet stand at different heights |
+| `ik_foot_extra_body_drop` | 0.3 | 0-5 | A little knee bend on flat ground |
+| `ik_foot_extra_body_drop_uneven` | 1.2 | 0-10 | Extra knee bend on uneven ground and stairs |
+| `ik_foot_stabilize_idle` | 1 | 0-1 | Keep the feet firmly planted while standing |
+| `ik_foot_idle_velocity` | 5 | 1-20 | Below this speed you count as standing |
 
-**what's happening:**
-small constant shaking when idle
+### Automation
 
-**why:**
-idle detection too sensitive or smoothing too low
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot_auto_model_detect` | 1 | 0-1 | Measure every new player model and apply matching settings |
+| `ik_foot_dynamic_sole` | 1 | 0-1 | Learn how high the ankle sits on a planted foot, per model |
 
-**fix:**
-- increase `ik_foot_smoothing`
-- increase `ik_foot_idle_velocity`
-- make sure `ik_foot_stabilize_idle 1`
+### Client only (performance, diagnostics)
 
----
+| ConVar | Default | Range | Description |
+| --- | --- | --- | --- |
+| `ik_foot_others` | 1 | 0-1 | IK on other players |
+| `ik_foot_max_distance` | 3000 | 300-10000 | Other players further away than this get no IK |
+| `ik_foot_diag_history` | 1 | 0-1 | Keep a cheap rolling history for reports |
+| `ik_foot_diag_print` | 1 | 0-1 | Print event lines while the overlay or a recording is on |
 
-### IK breaks after changing playermodel
+## Commands
 
-**what's happening:**
-everything was fine, then you changed model and now it's cursed
+| Command | What it does |
+| --- | --- |
+| `ik_foot_menu` | Open the settings menu (also `!ikfoot` / `/ikfoot` in chat) |
+| `ik_foot_hard_reset` | Remove all of the IK's bone changes and state, then start over |
+| `ik_foot_diag` | Short report in the console: model, measurements, limits, recent events, likely causes |
+| `ik_foot_dump` | Full state to `garrysmod/data/ik_foot/dump_<date>.json` |
+| `ik_foot_capture [seconds] [detail]` | Record up to 60 s at 30 Hz to `data/ik_foot/capture_<date>.json` |
+| `ik_foot_capture_stop` | Stop a recording early and save it |
 
-**why:**
-cached bone/model data no longer matches reality
+## Troubleshooting
 
-**fix:**
-- `ik_foot 0`
-- switch to another model
-- switch back
-- `ik_foot 1`
+**Something looks wrong.** Turn on the overlay (`ik_foot_debug 2`) and run `ik_foot_diag`; its
+"likely causes" list covers most problems. Overlay colours: gray = animation's foot, yellow = target,
+green = IK result, magenta = what the engine drew, cyan = ground contact, orange = knee direction.
 
-or just:
-- `ik_foot_hard_reset`
+**Feet float or sink a little.** Adjust `ik_foot_sole_offset` (up if they sink, down if they float).
+On an unusual model set `ik_foot_leg_length` to its real leg length.
 
----
+**Feet ignore tall steps or low ground.** Raise `ik_foot_trace_start_offset` or `ik_foot_ground_distance`.
 
-## Quick Recovery (do this before you start tweaking 50 sliders)
+**Jitter while standing.** Raise `ik_foot_idle_velocity`, keep `ik_foot_stabilize_idle 1`, or try the
+*Subtle* style.
 
-1. `ik_foot 0`
-2. change playermodel
-3. change back
-4. `ik_foot 1`
-5. still broken? → `ik_foot_hard_reset`
+**Stuck or broken after a model change or another addon.** `ik_foot_hard_reset`. If that is not enough:
+`ik_foot 0`, change the player model and back, `ik_foot 1`.
 
-this resets like 90% of issues.
+**Reporting a bug.** Run `ik_foot_dump` right after it happens and attach the file. Serious events keep
+~10 s of history before them (`incidents`), so the dump still shows what went wrong. A short
+`ik_foot_capture 10` while reproducing helps even more.
 
-## Notes
+## Known limitations
 
-- some maps are just… bad. weird geometry, broken collisions, etc.
-- the system tries to handle it but it's still Source engine
-- if something looks cursed, it probably is
+- Running fast up very steep stairs (a tread barely longer than the foot) can still leave a foot short
+  of its tread for a moment.
+- Maps with broken collision or unusual geometry can confuse the stair scan; it falls back to the
+  animation when it cannot find a believable gait.
+- 0.51 fixes were verified in the offline simulation; real-game feedback is welcome.
+
+## For developers
+
+```
+lua/autorun/ik_foot.lua                    loader (server and client)
+lua/autorun/client/cl_ik_foot_gui.lua      settings menu
+lua/ik_foot/shared/sh_ik_foot_config.lua   settings: defaults, ranges, labels
+lua/ik_foot/server/sv_ik_foot_sync.lua     relays player settings
+lua/ik_foot/client/cl_ik_foot_sync.lua     sends your settings
+lua/ik_foot/client/runtime/
+  cl_ik_foot_context.lua   bone detection, model analysis, params, bone blend layer
+  cl_ik_foot_hooks.lua     per-frame pipeline (strip, read pose, solve, apply)
+  ik_ground.lua            ground traces, contact, stair scan
+  ik_state.lua             per-player state, foot locks, stair stepper
+  ik_controller.lua        targets, body height, foot alignment
+  ik_solver.lua            analytical two-bone leg IK
+  ik_apply.lua             writes the result to the bones
+  ik_diag.lua              overlay, events, history, report, dump, capture
+```
+
+The runtime can be tested without the game: `pip install lupa`, then `python3 tests/run.py`.
+It runs the solver against forward kinematics, bone detection on synthetic rigs, the PAC bone layer,
+the menu on a Derma mock, simulated walks (stairs up and down, steep stairs, flat, curb, ramp, ledge,
+player clips, stops, turns, strafing, drifting, teleports, 10 fps, pauses) and the full per-frame
+pipeline on a fake engine. It exits non-zero on any failed check.
 
 ## Credits
 
