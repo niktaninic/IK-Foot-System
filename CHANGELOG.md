@@ -4,6 +4,14 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Model analysis is kept on disk (`data/ik_foot/models/*.json`, a few KB per model), keyed by the model
+  path, the `.mdl` file size and the bone count. A model seen once is not read again next session or after
+  a map change; a changed model, another skeleton or a broken file mean a fresh analysis. A model on disk
+  also skips the one-new-model-per-0.3 s queue. `ik_foot_hard_reset` forgets the disk copy too.
+- Every first look at a model is timed (mesh read / scan / bind pose, vertex count): printed when it takes
+  50 ms or more (always with the debug overlay), and in `ik_foot_dump` as `analysis_timing`.
+  `ik_foot_profile_model [lod|all]` measures it on demand and compares lower LODs, to see whether a cheaper
+  mesh would give the same sole height and foot size. Nothing here has been measured in Garry's Mod yet.
 - A model that breaks the IK every time no longer goes round the reset ladder forever (~9 hard resets per
   10 s at 20 fps in the test, ~19 above, each one zeroing other addons' manipulations on those bones too).
   After 3 hard resets within 30 s the IK switches off for that player, says so once in the console, and

@@ -383,17 +383,30 @@ local function IsHelperName(name)
 	return false
 end
 
+-- wall clock in ms for the timings below (SysTime outside the game: tests)
+local function NowMs()
+	return ((SysTime or os.clock)()) * 1000
+end
+
 -- scans the mesh once: which bones actually deform vertices, and where the
--- soles of the feet are in bind pose
-local function AnalyzeMesh(model, footBones)
+-- soles of the feet are in bind pose. result.timing says where the time went:
+-- read = the engine building every vertex as a lua table, scan = our loop
+-- over them. nobody had measured which of the two hurts; now every first
+-- look at a model records it (see ik_foot_profile_model)
+local function AnalyzeMesh(model, footBones, lod)
 	local result = {
 		weighted = {}, hasWeights = false, footSoleZ = nil, lowestZ = nil,
 		footLength = 0, footWidth = 0, footVerts = 0,
 		centroids = {}, counts = {}, minZ = {}, maxZ = {}, lowRegion = {},
+		timing = { read = 0, scan = 0, verts = 0, lod = lod or 0 },
 	}
 	local sums, counts, minZ, maxZ = {}, result.counts, result.minZ, result.maxZ
-	local meshes = util.GetModelMeshes(model)
+	local t0 = NowMs()
+	local meshes = util.GetModelMeshes(model, lod or 0)
+	local t1 = NowMs()
+	result.timing.read = t1 - t0
 	if not meshes then return result end
+	local vertCount = 0
 
 	local lowestZ = math.huge
 	local footMinZ = math.huge
@@ -410,6 +423,7 @@ local function AnalyzeMesh(model, footBones)
 		for _, v in ipairs(group.verticies or group.triangles or {}) do
 			local pos = v.pos
 			if pos then
+				vertCount = vertCount + 1
 				if pos.z < lowestZ then
 					lowestZ = pos.z
 					if lowCount > 256 then
@@ -482,6 +496,8 @@ local function AnalyzeMesh(model, footBones)
 		result.footLength = footMaxX - footMinX
 		result.footWidth = footMaxY - footMinY
 	end
+	result.timing.scan = NowMs() - t1
+	result.timing.verts = vertCount
 	return result
 end
 
@@ -517,6 +533,165 @@ local function ReadBindAnkles(model, footNames)
 	if IsValid(mdl) then mdl:Remove() end
 	if not ok or not res or not res.left or not res.right then return nil end
 	return res
+end
+
+-- =====================================================================
+-- model profile cache on disk (data/ik_foot/models/*.json)
+-- =====================================================================
+-- the mesh read above is paid once per model per SESSION otherwise: every
+-- map change and every rejoin a full server's worth of playermodels is
+-- chewed through again. the result is small (a few numbers per bone), so it
+-- is kept on disk, keyed by the model path, the .mdl file's size (a workshop
+-- update changes it) and the model's bone count. bump ANALYSIS_VERSION
+-- whenever AnalyzeMesh / ReadBindAnkles start to compute something else.
+-- everything is stored as plain numbers and arrays: no trust in how vectors
+-- or numeric keys survive the json round trip
+
+local ANALYSIS_VERSION = 1
+local CACHE_DIR = "ik_foot/models"
+-- a first look slower than this is printed (debug on: every first look)
+local SLOW_ANALYSIS_MS = 50
+
+local function DiskCacheAvailable()
+	return istable(file) and isfunction(file.Exists) and isfunction(file.Read) and isfunction(file.Write)
+		and isfunction(file.Size) and istable(util) and isfunction(util.TableToJSON) and isfunction(util.JSONToTable)
+end
+
+local function CachePath(model)
+	return CACHE_DIR .. "/" .. string.gsub(string.lower(model), "[^%w]", "_") .. ".json"
+end
+
+-- without a size we could not tell a changed model from the old one: no cache
+local function ModelStamp(model)
+	local size = file.Size(model, "GAME")
+	return isnumber(size) and size > 0 and size or nil
+end
+
+local function Num(v) return isnumber(v) and v == v and v > -math.huge and v < math.huge end
+
+local function EncodeProfile(model, stamp, boneCount, profile)
+	local mesh = profile.mesh
+	local weighted, boneRows = {}, {}
+	for bone in pairs(mesh.weighted) do weighted[#weighted + 1] = bone end
+	table.sort(weighted)
+	for bone, c in pairs(mesh.centroids) do
+		boneRows[#boneRows + 1] = { bone, c.x, c.y, c.z, mesh.counts[bone] or 0, mesh.minZ[bone] or c.z, mesh.maxZ[bone] or c.z }
+	end
+	table.sort(boneRows, function(a, b) return a[1] < b[1] end)
+	local low = {}
+	for side, v in pairs(mesh.lowRegion or {}) do low[side] = { v.x, v.y, v.z } end
+	return {
+		version = ANALYSIS_VERSION, model = model, stamp = stamp, bone_count = boneCount,
+		mesh = {
+			has_weights = mesh.hasWeights, foot_sole_z = mesh.footSoleZ, lowest_z = mesh.lowestZ,
+			foot_length = mesh.footLength, foot_width = mesh.footWidth, foot_verts = mesh.footVerts,
+			weighted = weighted, bones = boneRows, low = low,
+		},
+		bind = profile.bindAnkle and { left = profile.bindAnkle.left, right = profile.bindAnkle.right } or nil,
+		timing = profile.timing,
+	}
+end
+
+-- nil on anything unexpected: then the model is simply analysed again
+local function DecodeProfile(data, model, stamp, boneCount)
+	if not istable(data) or data.version ~= ANALYSIS_VERSION or data.model ~= model
+		or data.stamp ~= stamp or data.bone_count ~= boneCount or not istable(data.mesh) then
+		return nil
+	end
+	local m = data.mesh
+	local mesh = {
+		weighted = {}, hasWeights = m.has_weights == true,
+		footSoleZ = Num(m.foot_sole_z) and m.foot_sole_z or nil,
+		lowestZ = Num(m.lowest_z) and m.lowest_z or nil,
+		footLength = Num(m.foot_length) and m.foot_length or 0,
+		footWidth = Num(m.foot_width) and m.foot_width or 0,
+		footVerts = Num(m.foot_verts) and m.foot_verts or 0,
+		centroids = {}, counts = {}, minZ = {}, maxZ = {}, lowRegion = {},
+	}
+	for _, bone in ipairs(istable(m.weighted) and m.weighted or {}) do
+		if not Num(bone) or bone < 0 or bone >= boneCount then return nil end
+		mesh.weighted[bone] = true
+	end
+	for _, row in ipairs(istable(m.bones) and m.bones or {}) do
+		if not istable(row) then return nil end
+		for i = 1, 7 do if not Num(row[i]) then return nil end end
+		local bone = row[1]
+		if bone < 0 or bone >= boneCount then return nil end
+		mesh.centroids[bone] = Vector(row[2], row[3], row[4])
+		mesh.counts[bone], mesh.minZ[bone], mesh.maxZ[bone] = row[5], row[6], row[7]
+	end
+	for _, side in ipairs({ "left", "right" }) do
+		local v = istable(m.low) and m.low[side]
+		if istable(v) and Num(v[1]) and Num(v[2]) and Num(v[3]) then mesh.lowRegion[side] = Vector(v[1], v[2], v[3]) end
+	end
+	local bind
+	if istable(data.bind) and Num(data.bind.left) and Num(data.bind.right) then
+		bind = { left = data.bind.left, right = data.bind.right }
+	end
+	return { mesh = mesh, bindAnkle = bind, timing = { source = "disk", first = istable(data.timing) and data.timing or nil } }
+end
+
+local function LoadProfile(model, boneCount)
+	if not DiskCacheAvailable() then return nil end
+	local path = CachePath(model)
+	if not file.Exists(path, "DATA") then return nil end
+	local stamp = ModelStamp(model)
+	if not stamp then return nil end
+	local t0 = NowMs()
+	local ok, data = pcall(util.JSONToTable, file.Read(path, "DATA") or "")
+	local profile = ok and DecodeProfile(data, model, stamp, boneCount) or nil
+	if profile then profile.timing.load = NowMs() - t0 end
+	return profile
+end
+
+-- true when the profile is on disk now
+local function SaveProfile(model, boneCount, profile)
+	if not DiskCacheAvailable() then return false end
+	-- a failed bind pose read may be a fluke (model not loaded yet): only
+	-- what worked goes to disk, the rest is tried again next session
+	if not profile.bindAnkle then return false end
+	local stamp = ModelStamp(model)
+	if not stamp then return false end
+	local json = util.TableToJSON(EncodeProfile(model, stamp, boneCount, profile))
+	if not json then return false end
+	if isfunction(file.CreateDir) then file.CreateDir(CACHE_DIR) end
+	file.Write(CachePath(model), json)
+	return file.Exists(CachePath(model), "DATA")
+end
+
+local function DeleteProfile(model)
+	if not DiskCacheAvailable() or not isfunction(file.Delete) then return end
+	if model then
+		file.Delete(CachePath(model))
+	elseif isfunction(file.Find) then
+		for _, name in ipairs(file.Find(CACHE_DIR .. "/*.json", "DATA") or {}) do
+			file.Delete(CACHE_DIR .. "/" .. name)
+		end
+	end
+end
+
+-- the full first look at a model, timed. nothing cached here
+local function AnalyzeProfile(model, footBones, footNames, lod)
+	local mesh = AnalyzeMesh(model, footBones, lod)
+	local t0 = NowMs()
+	local bind = ReadBindAnkles(model, footNames)
+	local timing = {
+		source = "analysis", lod = lod or 0,
+		read = mesh.timing.read, scan = mesh.timing.scan, verts = mesh.timing.verts,
+		bind = NowMs() - t0,
+	}
+	timing.total = timing.read + timing.scan + timing.bind
+	mesh.timing = nil
+	return { mesh = mesh, bindAnkle = bind, timing = timing }
+end
+
+local function ReportAnalysis(model, timing, saved)
+	local debugOn = RT.CVars and RT.CVars.debug and RT.CVars.debug:GetInt() > 0
+	if timing.total < SLOW_ANALYSIS_MS and not debugOn then return end
+	MsgC(Color(255, 170, 80), "[IK Foot] ", Color(255, 255, 255), string.format(
+		"first look at %s took %.0f ms (mesh read %.0f, scan %.0f, bind pose %.0f; %d vertices). %s\n",
+		model, timing.total, timing.read, timing.scan, timing.bind, timing.verts,
+		saved and "kept on disk, next time it is free" or "not kept on disk, it will be measured again next session"))
 end
 
 local function BuildBoneSet(ply, model)
@@ -572,14 +747,12 @@ local function BuildBoneSet(ply, model)
 	if bones.lToe then footBones[bones.lToe] = true end
 	if bones.rToe then footBones[bones.rToe] = true end
 
-	local profile = IKFoot.ModelAnalysisCache[model]
+	local profile = IKFoot.ModelAnalysisCache[model] or LoadProfile(model, bones.boneCount)
 	if not profile then
-		profile = {
-			mesh = AnalyzeMesh(model, footBones),
-			bindAnkle = ReadBindAnkles(model, { left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) }),
-		}
-		IKFoot.ModelAnalysisCache[model] = profile
+		profile = AnalyzeProfile(model, footBones, { left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) })
+		ReportAnalysis(model, profile.timing, SaveProfile(model, bones.boneCount, profile))
 	end
+	IKFoot.ModelAnalysisCache[model] = profile
 	bones.profile = profile
 
 	-- extra root bones that must follow the body drop
@@ -766,11 +939,12 @@ end
 -- the first time a model is seen its whole mesh is read (util.GetModelMeshes
 -- builds every vertex with its weights) and a hidden copy is spawned for the
 -- bind pose. on a detailed playermodel that can be a visible hitch, and a
--- full server joining or a map change brings many new models at once. so
--- for OTHER players at most one new model is analysed per ANALYSIS_GAP; the
--- rest keep their plain animation a moment longer. your own character never
--- waits. (the analysis itself can not be spread over frames: the engine
--- call that reads the mesh is the expensive part and it is one call)
+-- full server joining brings many new models at once. so for OTHER players
+-- at most one new model is analysed per ANALYSIS_GAP; the rest keep their
+-- plain animation a moment longer. your own character never waits. a model
+-- already on disk (see above) costs a small json read and does not count.
+-- how long a first look really takes is in the dump and in
+-- ik_foot_profile_model; nobody has measured it in game yet
 local ANALYSIS_GAP = 0.3
 local nextAnalysis = 0
 local PENDING = { valid = false, pending = true }
@@ -781,6 +955,10 @@ function RT.GetIKBones(ply)
 	local bones = ply.IKBones
 	if bones and bones.model == model and bones.boneCount == (ply:GetBoneCount() or 0) then return bones end
 
+	-- the disk is checked first: a cached model is no reason to wait
+	if not IKFoot.ModelAnalysisCache[model] then
+		IKFoot.ModelAnalysisCache[model] = LoadProfile(model, ply:GetBoneCount() or 0)
+	end
 	local fresh = not IKFoot.ModelAnalysisCache[model]
 	if fresh and ply ~= LocalPlayer() and RealTime() < nextAnalysis then
 		-- its turn comes later. the old set's offsets still have to go now
@@ -823,7 +1001,60 @@ function IKFoot.InvalidateModelCache(model)
 	else
 		IKFoot.ModelAnalysisCache = {}
 	end
+	-- a hard reset means "measure it again", the disk copy included
+	DeleteProfile(model)
 end
+
+-- measures the first look at your model, nothing cached or changed: the
+-- numbers the "can it hitch" question needs. with a lod (or "all") the
+-- lower detail meshes are timed too, with the values that matter here, to
+-- see whether analysing a cheaper lod would give the same answers
+concommand.Add("ik_foot_profile_model", function(_, _, args)
+	local ply = LocalPlayer()
+	if not IsValid(ply) then return end
+	local bones = RT.GetIKBones(ply)
+	if not bones.valid then
+		MsgC(Color(255, 170, 80), "[IK Foot] ", Color(255, 255, 255), "this model has no usable leg bones\n")
+		return
+	end
+	local model = ply:GetModel()
+	local footBones = { [bones.lFoot] = true, [bones.rFoot] = true }
+	if bones.lToe then footBones[bones.lToe] = true end
+	if bones.rToe then footBones[bones.rToe] = true end
+	local footNames = { left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) }
+
+	local lods = { 0 }
+	local arg = args and args[1]
+	if arg == "all" then
+		lods = { 0, 1, 2, 3 }
+	elseif tonumber(arg) and tonumber(arg) > 0 then
+		lods = { 0, math.floor(tonumber(arg)) }
+	end
+
+	local p = AnalyzeProfile(model, footBones, footNames, 0)
+	local t = p.timing
+	MsgC(Color(100, 255, 100), "[IK Foot] ", Color(255, 255, 255), string.format(
+		"%s: first look %.1f ms = mesh read %.1f + scan %.1f + bind pose %.1f (%d vertices)\n",
+		model, t.total, t.read, t.scan, t.bind, t.verts))
+	local cached = IKFoot.ModelAnalysisCache[model]
+	if cached and cached.timing then
+		local ct = cached.timing
+		print(string.format("  this session it came from: %s%s", ct.source or "?",
+			ct.load and string.format(" (%.1f ms)", ct.load) or ""))
+	end
+	if #lods > 1 then
+		print("  lod   read ms  scan ms  vertices  sole z  foot len  lowest z  bones")
+		for _, lod in ipairs(lods) do
+			local m = AnalyzeMesh(model, footBones, lod)
+			local n = 0
+			for _ in pairs(m.centroids) do n = n + 1 end
+			print(string.format("  %3d  %8.1f %8.1f  %8d  %6s  %8.2f  %8s  %5d", lod, m.timing.read, m.timing.scan, m.timing.verts,
+				m.footSoleZ and string.format("%.2f", m.footSoleZ) or "-", m.footLength or 0,
+				m.lowestZ and string.format("%.2f", m.lowestZ) or "-", n))
+		end
+		print("  (a model may have fewer lods: the same vertex count twice means the engine gave the same mesh)")
+	end
+end)
 
 -- describes the current model. used by auto-detect and the "suggest" button
 function IKFoot.MeasureModel(ply)

@@ -41,14 +41,15 @@ local function makeModel(def)
   local byName = {}
   for i, n in pairs(names) do byName[n] = i end
   local ply = {}
-  local myModel = "models/test/" .. modelId .. ".mdl" -- per player, not the latest one
+  local myModel = def.model or ("models/test/" .. modelId .. ".mdl") -- per player, not the latest one
   function ply:GetModel() return myModel end
   function ply:GetBoneCount() return #def.bones end
   function ply:GetBoneName(i) return names[i] end
   function ply:GetBoneParent(i) return parents[i] end
   function ply:LookupBone(n) return byName[n] end
   function ply:GetBoneMatrix() return nil end
-  util = { GetModelMeshes = function()
+  util = { TableToJSON = function(t) return PY_JSON_ENCODE(t) end, JSONToTable = function(s) return PY_JSON_DECODE(s) end, GetModelMeshes = function()
+    MESH_READS = (MESH_READS or 0) + 1
     local verts = {}
     for _, group in ipairs(def.mesh or {}) do
       for _, w in ipairs(group) do
@@ -273,6 +274,118 @@ do
   CLOCK = CLOCK + 0.31
   check("throttle: its turn comes", RT.GetIKBones(p2).valid)
   CLOCK_FROZEN = false
+end
+
+-- the profile on disk: a model analysed once is not read again next session
+-- (new memory cache), and comes back with the same answers. a changed .mdl,
+-- a different bone count or a broken file mean a fresh analysis, never an error
+do
+  local DISK, SIZES = {}, {}
+  file = {
+    Exists = function(p) return DISK[p] ~= nil end,
+    Read = function(p) return DISK[p] end,
+    Write = function(p, d) DISK[p] = d end,
+    Delete = function(p) DISK[p] = nil end,
+    CreateDir = function() end,
+    Find = function(pattern)
+      local dir = pattern:match("^(.*)/") or ""
+      local out = {}
+      for p in pairs(DISK) do if p:sub(1, #dir + 1) == dir .. "/" then out[#out + 1] = p:sub(#dir + 2) end end
+      return out
+    end,
+    Size = function(model) return SIZES[model] end,
+  }
+  ClientsideModel = function()
+    local ent = {}
+    function ent:SetNoDraw() end
+    function ent:LookupSequence(n) return n == "reference" and 0 or -1 end
+    function ent:ResetSequence() end
+    function ent:SetCycle() end
+    function ent:SetupBones() end
+    function ent:LookupBone(n) return n:find("L_Foot", 1, true) and 1 or 2 end
+    function ent:GetBoneMatrix(b) return { GetTranslation = function() return Vector(0, 0, b == 1 and 3.5 or 3.7) end } end
+    function ent:GetPos() return Vector(0, 0, 0) end
+    function ent:Remove() end
+    return ent
+  end
+  local M = "models/player/fancy shoes.mdl"
+  SIZES[M] = 123456
+  local def = { model = M, bones = bonesWith({ { "shoe_L", 0 }, { "shoe_R", 0 } }),
+    mesh = meshWith({ blob("shoe_L", 3, 4, 1.5, 4.5, 2, 1.5), blob("shoe_R", 3, -4, 1.5, 4.5, 2, 1.5) }) }
+  local function followerList(b)
+    local out = {}
+    for _, f in ipairs(b.followers) do out[#out + 1] = f.name .. ">" .. f.side .. "/" .. f.kind end
+    table.sort(out)
+    return table.concat(out, ",")
+  end
+  local function newSession() IKFoot.ModelAnalysisCache = {} end
+
+  newSession()
+  MESH_READS = 0
+  local b1 = RT.GetIKBones(makeModel(def))
+  local path
+  for p in pairs(DISK) do path = p end
+  check("disk: analysed and written", MESH_READS == 1 and path ~= nil and b1.profile.timing.source == "analysis", MESH_READS)
+  check("disk: timing recorded", b1.profile.timing.verts > 0 and b1.profile.timing.total >= 0, b1.profile.timing.verts)
+
+  newSession()
+  local b2 = RT.GetIKBones(makeModel(def))
+  check("disk: next session reads no mesh", MESH_READS == 1, MESH_READS)
+  check("disk: came from disk", b2.profile.timing.source == "disk", b2.profile.timing.source)
+  check("disk: same followers", followerList(b1) == followerList(b2) and followerList(b2) ~= "", followerList(b2))
+  check("disk: same foot centre source", b1.footCentreSource.left == b2.footCentreSource.left, b2.footCentreSource.left)
+  check("disk: same sole correction", RT.GetSoleCorrection(b1.profile, 1) == RT.GetSoleCorrection(b2.profile, 1))
+  check("disk: same bind ankles", b2.profile.bindAnkle and b2.profile.bindAnkle.left == b1.profile.bindAnkle.left)
+  local c1, c2 = b1.profile.mesh.centroids, b2.profile.mesh.centroids
+  local same = true
+  for bone, v in pairs(c1) do if not c2[bone] or v:Distance(c2[bone]) > 1e-9 then same = false end end
+  for bone in pairs(c2) do if not c1[bone] then same = false end end
+  check("disk: same bone centroids (numeric keys survive)", same)
+
+  -- a cached model on another player does not wait for the analysis budget
+  CLOCK = CLOCK + 1
+  CLOCK_FROZEN = true
+  RT.GetIKBones(makeModel({ bones = legs(), mesh = feetMesh() })) -- spends the budget
+  newSession()
+  local b3 = RT.GetIKBones(makeModel(def))
+  check("disk: cached model skips the queue", b3.valid and not b3.pending)
+  CLOCK_FROZEN = false
+
+  -- workshop update: the .mdl changed size
+  SIZES[M] = 654321
+  newSession()
+  local reads = MESH_READS
+  RT.GetIKBones(makeModel(def))
+  check("disk: changed model is analysed again", MESH_READS == reads + 1, MESH_READS - reads)
+
+  -- broken file
+  DISK[path] = "{not json"
+  newSession()
+  reads = MESH_READS
+  local ok, b4 = pcall(RT.GetIKBones, makeModel(def))
+  check("disk: broken file means a fresh analysis", ok and b4.valid and MESH_READS == reads + 1, ok and (MESH_READS - reads) or b4)
+
+  -- same path, different skeleton
+  local other = { model = M, bones = bonesWith({ { "shoe_L", 0 }, { "shoe_R", 0 }, { "extra", 0 } }), mesh = def.mesh }
+  newSession()
+  reads = MESH_READS
+  RT.GetIKBones(makeModel(other))
+  check("disk: other bone count is analysed again", MESH_READS == reads + 1, MESH_READS - reads)
+
+  -- a hard reset forgets the disk copy too
+  IKFoot.InvalidateModelCache(M)
+  check("disk: invalidate deletes the file", DISK[path] == nil)
+  RT.GetIKBones(makeModel(def))
+  IKFoot.InvalidateModelCache()
+  check("disk: invalidate all empties the folder", next(DISK) == nil)
+
+  -- no file size (model not found): nothing is written
+  SIZES[M] = nil
+  newSession()
+  RT.GetIKBones(makeModel(def))
+  check("disk: no stamp, no file", next(DISK) == nil)
+
+  file, ClientsideModel = nil, nil
 end
 
 BONES_FAILS = fails

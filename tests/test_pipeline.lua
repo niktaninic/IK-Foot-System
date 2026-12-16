@@ -427,6 +427,21 @@ check("incident keeps the history before it", incident and #incident.before > 10
 check("incident keeps the history after it", incident and #incident.after > 5, incident and #incident.after)
 
 -- commands: report, dump, capture
+-- measuring the first look at your model: prints, changes nothing
+do
+  local realPrint, realMsgC, out = print, MsgC, {}
+  print = function(...) local t = {} for i, v in ipairs({...}) do t[i] = tostring(v) end out[#out + 1] = table.concat(t, " ") end
+  MsgC = function(...) for _, v in ipairs({...}) do if type(v) == "string" then out[#out + 1] = v end end end
+  local cachedBefore = IKFoot.ModelAnalysisCache[ply:GetModel()]
+  local ok, err = pcall(commands["ik_foot_profile_model"], nil, nil, { "all" })
+  print, MsgC = realPrint, realMsgC
+  local text = table.concat(out, "\n")
+  check("profile command runs", ok, err)
+  check("profile command prints the first look", text:find("first look", 1, true) ~= nil, text)
+  check("profile command prints the lod table", text:find("lod   read ms", 1, true) ~= nil, text)
+  check("profile command leaves the cache alone", IKFoot.ModelAnalysisCache[ply:GetModel()] == cachedBefore)
+  realPrint(text)
+end
 commands["ik_foot_diag"]()
 FILES = {}
 commands["ik_foot_dump"]()
