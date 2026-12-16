@@ -97,7 +97,8 @@ local NETS, HOOKS, CONCMDS = {}, {}, {}
 net = { Receive = function(name, fn) NETS[name] = fn end }
 hook = { Add = function(event, name, fn) HOOKS[event] = fn end }
 concommand = { Add = function(name, fn) CONCMDS[name] = fn end }
-include = function() end
+-- the menu pulls its parts in with include(); the config is loaded by hand below
+include = function(path) if path:find("ik_foot/client/gui/", 1, true) then dofile(ROOT .. "/lua/" .. path) end end
 
 -- ---------------------------------------------------------------- derma
 local KNOWN = {}
