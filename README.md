@@ -22,7 +22,7 @@
 ## What's New in 0.51
 
 Fixes found in a full review of the per-frame pipeline. "Verified" below means the offline tests
-(`tests/run.py`, fake engine), not confirmed in Garry's Mod yet.
+(`tests/run.py`, fake engine).
 
 - Bone layer composed rotations per euler component. With any other rotation on the same bone
   (another addon, a PAC bone part on a leg) the drawn foot ended up away from the solver's result

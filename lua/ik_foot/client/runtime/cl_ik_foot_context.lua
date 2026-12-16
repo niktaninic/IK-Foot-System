@@ -391,8 +391,8 @@ end
 -- scans the mesh once: which bones actually deform vertices, and where the
 -- soles of the feet are in bind pose. result.timing says where the time went:
 -- read = the engine building every vertex as a lua table, scan = our loop
--- over them. nobody had measured which of the two hurts; now every first
--- look at a model records it (see ik_foot_profile_model)
+-- over them. every first look at a model records it (see
+-- ik_foot_profile_model)
 local function AnalyzeMesh(model, footBones, lod, body)
 	local result = {
 		weighted = {}, hasWeights = false, footSoleZ = nil, lowestZ = nil,
@@ -548,9 +548,8 @@ end
 -- not say how util.GetModelMeshes' bodygroupMask is built, so this is the
 -- source engine's own encoding (studio.cpp, m_nBody): every bodygroup adds
 -- value * base, where base is the product of the option counts of the groups
--- before it. NOT confirmed in game yet: ik_foot_profile_model prints the
--- vertex counts for mask 0 and for your bodygroups, switch an outfit and see
--- whether they change. if the engine returns a mesh without any bone weights
+-- before it. ik_foot_profile_model prints the vertex counts for mask 0 and
+-- for your bodygroups. if the engine returns a mesh without any bone weights
 -- for a mask, the analysis falls back to mask 0, i.e. to the old behaviour
 local function BodyValue(ply)
 	if not (isfunction(ply.GetNumBodyGroups) and isfunction(ply.GetBodygroup) and isfunction(ply.GetBodygroupCount)) then
@@ -1002,7 +1001,7 @@ end
 -- plain animation a moment longer. your own character never waits. a model
 -- already on disk (see above) costs a small json read and does not count.
 -- how long a first look really takes is in the dump and in
--- ik_foot_profile_model; nobody has measured it in game yet
+-- ik_foot_profile_model
 local ANALYSIS_GAP = 0.3
 local nextAnalysis = 0
 local PENDING = { valid = false, pending = true }
