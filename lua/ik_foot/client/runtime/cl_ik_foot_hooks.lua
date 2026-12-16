@@ -12,21 +12,57 @@ local function Deactivate(ply, bones)
 	end
 end
 
+-- escalation ladder: soft recover -> reset through the blend layer -> the
+-- nuclear option. the count is put back after the reset on purpose:
+-- ResetPlayer calls State.Reset, which wipes IKFailCount. above ~20 fps
+-- nobody noticed, the count kept growing during the reset cooldown anyway.
+-- below that the cooldown ran out first, the count restarted at 1 every
+-- time and the hard reset never came: exactly the players with a slow pc
+-- and a broken model got stuck in a loop
 local function HandleFailure(ply, bones, threshold)
-	ply.IKFailCount = (ply.IKFailCount or 0) + 1
-	if ply.IKFailCount == threshold then
+	local fails = (ply.IKFailCount or 0) + 1
+	ply.IKFailCount = fails
+	if fails == threshold then
 		RT.State.SoftRecover(ply)
-	elseif ply.IKFailCount >= threshold * 2 then
+	elseif fails >= threshold * 2 then
 		if (ply.IKLastResetTime or 0) + RESET_COOLDOWN <= CurTime() then
-			if ply.IKFailCount >= threshold * 3 then
+			if fails >= threshold * 3 then
 				RT.Apply.HardResetPlayer(ply)
-				ply.IKFailCount = 0
+				fails = 0
 			else
 				RT.Apply.ResetPlayer(ply, bones)
 			end
 			ply.IKLastResetTime = CurTime()
 		end
+		-- whatever the reset wiped, the count carries on
+		ply.IKFailCount = fails
 	end
+end
+
+-- errors used to print only with ik_foot_debug on, so for a normal player the
+-- feet just quietly stopped working and nobody knew why. now: every new
+-- message is printed once (with a hint), repeats of the same one stay quiet
+-- for a minute, and with debug on it is every 5 s like before
+local ERROR_REPEAT = 60
+local ERROR_REPEAT_DEBUG = 5
+local errorSeen, errorKinds = {}, 0
+local function ReportError(ply, err)
+	local msg = tostring(err)
+	local now = RealTime()
+	local debugOn = RT.CVars.debug and RT.CVars.debug:GetInt() > 0
+	local last = errorSeen[msg]
+	if last and now - last < (debugOn and ERROR_REPEAT_DEBUG or ERROR_REPEAT) then return end
+	local first = last == nil
+	-- a message with an entity index or a number in it is "new" every time;
+	-- keep the table from growing forever on a long session
+	if first then
+		errorKinds = errorKinds + 1
+		if errorKinds > 64 then errorSeen, errorKinds = {}, 1 end
+	end
+	errorSeen[msg] = now
+	local who = IsValid(ply) and (ply == LocalPlayer() and "you" or tostring(ply:Nick())) or "?"
+	ErrorNoHalt("[IK Foot] error on " .. who .. ": " .. msg .. "\n"
+		.. (first and "[IK Foot] the ik for that player is off until it recovers. ik_foot_dump writes a report for a bug ticket\n" or ""))
 end
 
 -- read the pose, solve, apply. a plain function for pcall: an inline closure
@@ -92,7 +128,13 @@ local function ProcessPlayer(ply)
 		end
 	end
 
-	-- read the clean animated pose: remove our offsets and rebuild the bones
+	-- read the clean animated pose: remove our offsets and rebuild the bones.
+	-- yes, that makes two bone setups per player per frame (this one and the
+	-- draw's). it is the price of reading the pose without our own ik in it:
+	-- reading it WITH the ik and subtracting is what the pac bug in
+	-- cl_ik_foot_context.lua looked like (ik computed on top of itself,
+	-- jittering feet). if a full server shows up in the profiler, the honest
+	-- fix is a distance lod for other players, not skipping this
 	RT.Apply.StripIKFromBones(ply, bones)
 	if ply.InvalidateBoneCache then ply:InvalidateBoneCache() end
 	ply:SetupBones()
@@ -104,10 +146,7 @@ local function ProcessPlayer(ply)
 	if ply.InvalidateBoneCache then ply:InvalidateBoneCache() end
 
 	if not ok then
-		if (ply.IKLastErrorPrint or 0) + 5 < RealTime() and RT.CVars.debug and RT.CVars.debug:GetInt() > 0 then
-			ply.IKLastErrorPrint = RealTime()
-			ErrorNoHalt("[IK Foot] " .. tostring(errOrResult) .. "\n")
-		end
+		ReportError(ply, errOrResult)
 		if RT.Diag then RT.Diag.Event(ply, "process_error", nil, { error = tostring(errOrResult), fails = (ply.IKFailCount or 0) + 1 }) end
 		HandleFailure(ply, bones, 5)
 		return

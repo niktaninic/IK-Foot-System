@@ -429,5 +429,28 @@ local remote = RT.GetIKParam(other, "smoothing")
 check("another player's nan setting", remote == smoothing.default, remote)
 local far = setmetatable({ GetNWFloat = function() return 1e9 end }, { __index = ply })
 check("another player's out of range setting", RT.GetIKParam(far, "smoothing") == smoothing.max, RT.GetIKParam(far, "smoothing"))
+-- a solver that keeps throwing: the escalation has to reach the hard reset
+-- and the error has to reach the console without the debug overlay, once.
+-- at 10 fps: ResetPlayer wiped the fail counter, and below ~20 fps the reset
+-- cooldown ran out before the count could climb past it again, so it looped
+-- soft recover -> reset forever. above 20 fps the count kept growing during
+-- the cooldown, which is why nobody noticed
+cvars.ik_foot_debug = "0"
+local realDt = dt
+dt = 0.1
+local realCalculate, realHardReset, realErrorNoHalt = RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt
+local hardResets, printed = 0, 0
+RT.Controller.Calculate = function() error("solver exploded") end
+RT.Apply.HardResetPlayer = function(p) hardResets = hardResets + 1; return realHardReset(p) end
+ErrorNoHalt = function(msg) if msg:find("solver exploded", 1, true) then printed = printed + 1 end end
+for _ = 1, 60 do Frame() end
+check("repeated errors reach the hard reset", hardResets > 0, hardResets)
+check("the error is printed without debug, and only once", printed == 1, printed)
+RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt = realCalculate, realHardReset, realErrorNoHalt
+dt = realDt
+cvars.ik_foot_debug = DEBUG_LEVEL or "0"
+for _ = 1, 30 do Frame() end
+check("ik back after the errors stop", ply.IKActive and ply.IKResultFrame == frame)
+
 PIPELINE_FAILS = fails
 print("pipeline test fails:", fails)

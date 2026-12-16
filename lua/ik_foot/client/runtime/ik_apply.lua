@@ -33,18 +33,26 @@ local function GetBoneWorldTransform(ply, bone, plyPos, maxDist)
 end
 Apply.GetBoneWorldTransform = GetBoneWorldTransform
 
--- every bone the ik may touch for this bone set
+-- every bone the ik may touch for this bone set. the set is rebuilt from
+-- scratch whenever the model changes, so the lists are cached ON it: they
+-- used to be built 2-4 times per player per frame, i.e. fresh tables for the
+-- garbage collector to chew on at 60+ fps times the player count
 local function ManagedBones(bones)
-	local list = { bones.lThigh, bones.rThigh, bones.lCalf, bones.rCalf, bones.lFoot, bones.rFoot }
+	local list = bones._managedList
+	if list then return list end
+	list = { bones.lThigh, bones.rThigh, bones.lCalf, bones.rCalf, bones.lFoot, bones.rFoot }
 	if bones.leanBone then list[#list + 1] = bones.leanBone end
 	for _, f in ipairs(bones.followers or {}) do
 		list[#list + 1] = f.bone
 	end
+	bones._managedList = list
 	return list
 end
 
 local function PositionBones(bones)
-	local list = {}
+	local list = bones._positionList
+	if list then return list end
+	list = {}
 	if bones.root then list[1] = bones.root end
 	for _, aux in ipairs(bones.auxRoots or {}) do
 		list[#list + 1] = aux
@@ -52,6 +60,7 @@ local function PositionBones(bones)
 	for _, f in ipairs(bones.followers or {}) do
 		list[#list + 1] = f.bone
 	end
+	bones._positionList = list
 	return list
 end
 
@@ -136,10 +145,10 @@ function Apply.ResetPlayer(ply, bones)
 	bones = bones or ply.IKBones
 	if bones and bones.valid then
 		for _, bone in ipairs(PositionBones(bones)) do
-			RT.ApplyBlendedBonePosition(ply, bone, Vector())
+			RT.ApplyBlendedBonePosition(ply, bone, vector_origin)
 		end
 		for _, bone in ipairs(ManagedBones(bones)) do
-			RT.ApplyBlendedBoneAngles(ply, bone, Angle())
+			RT.ApplyBlendedBoneAngles(ply, bone, angle_zero)
 		end
 	end
 	RT.State.Reset(ply)
@@ -168,6 +177,11 @@ function Apply.HardResetPlayer(ply)
 	end
 end
 
+local LEG_PREFIX = {
+	left = { thigh = "lThigh", calf = "lCalf", foot = "lFoot" },
+	right = { thigh = "rThigh", calf = "rCalf", foot = "rFoot" },
+}
+
 function Apply.ApplyResult(ply, bones, result)
 	local drop = result.bodyDrop
 	if not IsFiniteNumber(drop) then drop = 0 end
@@ -177,33 +191,29 @@ function Apply.ApplyResult(ply, bones, result)
 	local modelScale = math.max(ply:GetModelScale() or 1, 0.01)
 	local offset = Vector(0, 0, -drop / modelScale)
 
-	for _, bone in ipairs(bones.root and { bones.root } or {}) do
-		RT.ApplyBlendedBonePosition(ply, bone, offset)
-	end
+	if bones.root then RT.ApplyBlendedBonePosition(ply, bones.root, offset) end
 	for _, bone in ipairs(bones.auxRoots or {}) do
 		RT.ApplyBlendedBonePosition(ply, bone, offset)
 	end
 	for i, f in ipairs(bones.followers or {}) do
 		local out = result.followers and result.followers[i]
-		local pos = out and IsFiniteVector(out.pos) and out.pos or Vector()
-		local ang = out and IsFiniteAngle(out.ang) and out.ang or Angle()
+		local pos = out and IsFiniteVector(out.pos) and out.pos or vector_origin
+		local ang = out and IsFiniteAngle(out.ang) and out.ang or angle_zero
 		RT.ApplyBlendedBonePosition(ply, f.bone, pos)
 		RT.ApplyBlendedBoneAngles(ply, f.bone, ang)
 	end
 
-	for _, side in ipairs({ "left", "right" }) do
+	-- a non-finite angle (nan from a degenerate solve) becomes "no ik on this
+	-- bone" instead of a leg pointing at the skybox. angle_zero is only read
+	for side, prefix in pairs(LEG_PREFIX) do
 		local leg = result[side]
-		local prefix = side == "left" and "l" or "r"
-		local thigh = IsFiniteAngle(leg.thigh) and leg.thigh or Angle()
-		local calf = IsFiniteAngle(leg.calf) and leg.calf or Angle()
-		local foot = IsFiniteAngle(leg.foot) and leg.foot or Angle()
-		RT.ApplyBlendedBoneAngles(ply, bones[prefix .. "Thigh"], thigh)
-		RT.ApplyBlendedBoneAngles(ply, bones[prefix .. "Calf"], calf)
-		RT.ApplyBlendedBoneAngles(ply, bones[prefix .. "Foot"], foot)
+		RT.ApplyBlendedBoneAngles(ply, bones[prefix.thigh], IsFiniteAngle(leg.thigh) and leg.thigh or angle_zero)
+		RT.ApplyBlendedBoneAngles(ply, bones[prefix.calf], IsFiniteAngle(leg.calf) and leg.calf or angle_zero)
+		RT.ApplyBlendedBoneAngles(ply, bones[prefix.foot], IsFiniteAngle(leg.foot) and leg.foot or angle_zero)
 	end
 
 	if bones.leanBone then
 		local lean = result.leanAng
-		RT.ApplyBlendedBoneAngles(ply, bones.leanBone, IsFiniteAngle(lean) and lean or Angle())
+		RT.ApplyBlendedBoneAngles(ply, bones.leanBone, IsFiniteAngle(lean) and lean or angle_zero)
 	end
 end

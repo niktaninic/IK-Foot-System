@@ -161,6 +161,20 @@ local function StillIncluded(entry, entValue, storeValue, near, eps)
 	return entry.ent ~= nil and near(entValue, entry.ent, eps)
 end
 
+-- copy into an existing vector / angle when there is one. the bookkeeping
+-- entry per bone used to be a fresh table plus 2-4 fresh vectors on every
+-- call, ~20 calls per player per frame: pure food for the garbage collector
+local function SetVec(dst, src)
+	if not dst then return Vector(src.x, src.y, src.z) end
+	dst.x, dst.y, dst.z = src.x, src.y, src.z
+	return dst
+end
+local function SetAng(dst, src)
+	if not dst then return Angle(src.p, src.y, src.r) end
+	dst.p, dst.y, dst.r = src.p, src.y, src.r
+	return dst
+end
+
 -- makes our contribution on `bone` equal to `offset`
 function RT.ApplyBlendedBonePosition(ply, bone, offset)
 	if bone == nil or bone < 0 then return end
@@ -183,7 +197,13 @@ function RT.ApplyBlendedBonePosition(ply, bone, offset)
 		store.positions[bone] = newStore
 	end
 
-	state.pos[bone] = { applied = Vector(offset), ent = Vector(newEnt), store = newStore and Vector(newStore) or nil }
+	if not entry then
+		entry = {}
+		state.pos[bone] = entry
+	end
+	entry.applied = SetVec(entry.applied, offset)
+	entry.ent = SetVec(entry.ent, newEnt)
+	entry.store = newStore and SetVec(entry.store, newStore) or nil
 end
 
 -- rotations are composed, not added per euler component: with another
@@ -220,7 +240,13 @@ function RT.ApplyBlendedBoneAngles(ply, bone, offset)
 		local base = IsZeroAng(applied) and current or RemoveAng(current, applied)
 		local newEnt = IsZeroAng(offset) and base or ComposeAng(base, offset)
 		ply:ManipulateBoneAngles(bone, newEnt)
-		state.ang[bone] = { applied = Angle(offset), ent = Angle(newEnt) }
+		if not entry then
+			entry = {}
+			state.ang[bone] = entry
+		end
+		entry.applied = SetAng(entry.applied, offset)
+		entry.ent = SetAng(entry.ent, newEnt)
+		entry.store, entry.storeBase = nil, nil
 		return
 	end
 
@@ -236,7 +262,15 @@ function RT.ApplyBlendedBoneAngles(ply, bone, offset)
 	local newStore = Angle(newEnt.p - part.p, newEnt.y - part.y, newEnt.r - part.r)
 	ply:ManipulateBoneAngles(bone, newEnt)
 	store.angles[bone] = newStore
-	state.ang[bone] = { applied = Angle(offset), ent = Angle(newEnt), store = Angle(newStore), storeBase = Angle(base) }
+	if not entry then
+		entry = {}
+		state.ang[bone] = entry
+	end
+	entry.applied = SetAng(entry.applied, offset)
+	entry.ent = SetAng(entry.ent, newEnt)
+	-- newStore now belongs to pac, we keep a copy of our own
+	entry.store = SetAng(entry.store, newStore)
+	entry.storeBase = SetAng(entry.storeBase, base)
 end
 
 -- nuclear: zero the bone everywhere, ignoring the blend bookkeeping

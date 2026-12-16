@@ -2,6 +2,22 @@
 
 Detailed notes per version. "Test" numbers come from the offline simulation in `tests/` (fake engine), not from measurements in Garry's Mod.
 
+## Unreleased
+
+- Errors in the per-frame IK used to print only with `ik_foot_debug` on, so for everyone else the feet
+  just stopped working without a word. Every new error message now prints once (repeats quiet for a
+  minute, every 5 s with debug on), with a hint to `ik_foot_dump`.
+- Failure escalation: `ResetPlayer` wiped the fail counter, so below ~20 fps the reset cooldown ran out
+  before the count could climb again and the hard reset never came (soft recover -> reset, forever).
+  The count now survives the reset. Covered by a pipeline test at 10 fps.
+- `Controller.Calculate` (700 lines) and `State.UpdateStepper` (350 lines) split into named phases, magic
+  numbers named, the per-frame closures gone. The stair / pipeline simulation prints the exact same
+  numbers before and after.
+- Less garbage per frame: bone lists cached on the bone set, blend bookkeeping reuses its tables and
+  vectors, stepper argument table reused. Measured in the fake engine: strip + apply ~17 % fewer bytes,
+  `Calculate` itself barely changed (~0.5 %, almost everything there is trace and result vectors).
+  Not measured in Garry's Mod.
+
 ## 0.51
 
 Also in 0.51: a new settings menu (pages, search, style presets, per-setting explanations and reset buttons), client-only performance options for other players (`ik_foot_others`, `ik_foot_max_distance`) and in-game diagnostics (`ik_foot_diag`, `ik_foot_dump`, `ik_foot_capture`). Steep stairs: a foot no longer plants on the edge of the step above when going down.
