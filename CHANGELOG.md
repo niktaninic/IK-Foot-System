@@ -4,6 +4,7 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Licensed under the GNU GPL v3 (or later), see `LICENSE`.
 - An error in the per-frame IK now takes off whatever it had already applied and marks the player
   inactive (like "no skeleton" does). An error half way through applying left offsets on the bones, and a
   far player could be skipped by the LOD for a few frames "keeping" offsets that were not there.

@@ -437,6 +437,15 @@ pipeline on a fake engine. It exits non-zero on any failed check.
 Created by nikt_ani_nic
 Inspired by https://steamcommunity.com/sharedfiles/filedetails/?id=1605334558
 
+## License
+
+Copyright (C) 2026 nikt_ani_nic
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the License,
+or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE)
+for the full text.
+
 ## Steam Workshop Description (BBCode)
 
 ```bbcode
