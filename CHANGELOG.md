@@ -4,6 +4,14 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Bodygroups: the model analysis read the mesh with every bodygroup on its first option, so shoes or
+  boots that live in a bodygroup (outfit choices) were never found as foot followers and stayed behind
+  when the IK moved the feet. The player's own bodygroups are analysed now, cached per model and outfit
+  (memory and disk), and an outfit change rebuilds the bone set. The mask uses the Source engine's body
+  value encoding; the GMod wiki does not document `util.GetModelMeshes`' mask, so this is NOT confirmed
+  in game: `ik_foot_profile_model` prints your bodygroups, the mask and the vertex counts for mask 0 vs
+  yours (and the bones only your outfit has). A mask that comes back without bone weights falls back to
+  mask 0, the old behaviour.
 - "No skeleton" (model still loading, a sit addon moving the player away from its bones) no longer climbs
   to hard resets: it used to zero other addons' bone manipulations every couple of seconds, and with the
   new give-up it would have switched the IK off for good. It now stops at the harmless reset and comes back

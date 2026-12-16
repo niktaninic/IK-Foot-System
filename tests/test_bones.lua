@@ -48,10 +48,21 @@ local function makeModel(def)
   function ply:GetBoneParent(i) return parents[i] end
   function ply:LookupBone(n) return byName[n] end
   function ply:GetBoneMatrix() return nil end
-  util = { TableToJSON = function(t) return PY_JSON_ENCODE(t) end, JSONToTable = function(s) return PY_JSON_DECODE(s) end, GetModelMeshes = function()
+  -- bodygroups: def.groups = { { name, option count, current value }, ... }
+  if def.groups then
+    local groups = {}
+    for i, g in ipairs(def.groups) do groups[i - 1] = { name = g[1], count = g[2], value = g[3] or 0 } end
+    function ply:GetNumBodyGroups() return #def.groups end
+    function ply:GetBodygroupCount(i) return groups[i] and groups[i].count or 0 end
+    function ply:GetBodygroup(i) return groups[i] and groups[i].value or 0 end
+    function ply:GetBodygroupName(i) return groups[i] and groups[i].name or "" end
+    function ply:SetBodygroup(i, v) groups[i].value = v end
+  end
+  util = { TableToJSON = function(t) return PY_JSON_ENCODE(t) end, JSONToTable = function(s) return PY_JSON_DECODE(s) end, GetModelMeshes = function(_, _, mask)
     MESH_READS = (MESH_READS or 0) + 1
+    LAST_MASK = mask
     local verts = {}
-    for _, group in ipairs(def.mesh or {}) do
+    for _, group in ipairs((def.meshByBody and def.meshByBody[mask or 0]) or def.mesh or {}) do
       for _, w in ipairs(group) do
         verts[#verts + 1] = { pos = Vector(w[2], w[3], w[4]), weights = { { bone = byName[w[1]], weight = 1 } } }
       end
@@ -385,6 +396,103 @@ do
   RT.GetIKBones(makeModel(def))
   check("disk: no stamp, no file", next(DISK) == nil)
 
+  file, ClientsideModel = nil, nil
+end
+
+-- bodygroups: the mask is source's body value (value * product of the option
+-- counts before it), shoes that only exist in an outfit are found, and an
+-- outfit change rebuilds the bone set
+do
+  local p = makeModel({ bones = legs(), mesh = feetMesh(), groups = { { "studio", 1, 0 }, { "hat", 3, 2 }, { "shoes", 2, 1 } } })
+  check("body value: 2*1 + 1*3", RT.BodyValue(p) == 5, RT.BodyValue(p))
+  check("body value without bodygroup api", RT.BodyValue({}) == 0)
+
+  local shoes = { blob("shoe_L", 3, 4, 1.5, 4.5, 2, 1.5), blob("shoe_R", 3, -4, 1.5, 4.5, 2, 1.5) }
+  local def = { model = "models/player/outfits.mdl", bones = bonesWith({ { "shoe_L", 0 }, { "shoe_R", 0 } }),
+    groups = { { "studio", 1, 0 }, { "shoes", 2, 0 } },
+    meshByBody = { [0] = feetMesh(), [1] = meshWith(shoes) } }
+  IKFoot.ModelAnalysisCache = {}
+  local ply = makeModel(def)
+  local b0 = RT.GetIKBones(ply)
+  check("outfit 0: asked for mask 0", LAST_MASK == 0, LAST_MASK)
+  check("outfit 0: no shoes, no followers", #b0.followers == 0, #b0.followers)
+  ply:SetBodygroup(1, 1)
+  local b1 = RT.GetIKBones(ply)
+  check("outfit change rebuilds the bone set", b1 ~= b0 and b1.body == 1, b1.body)
+  check("outfit 1: asked for mask 1", LAST_MASK == 1, LAST_MASK)
+  check("outfit 1: shoes found as followers", followerByName(b1, "shoe_L") ~= nil and followerByName(b1, "shoe_R") ~= nil, #b1.followers)
+  local reads = MESH_READS
+  ply:SetBodygroup(1, 0)
+  local b2 = RT.GetIKBones(ply)
+  check("back to outfit 0: no new mesh read (cached per outfit)", MESH_READS == reads and #b2.followers == 0, MESH_READS - reads)
+  check("cache keys per outfit", IKFoot.ModelAnalysisCache[def.model] ~= nil and IKFoot.ModelAnalysisCache[def.model .. "#1"] ~= nil)
+
+  -- a mask the engine answers without bone weights: old behaviour (mask 0)
+  local broken = { model = "models/player/odd.mdl", bones = def.bones, groups = def.groups,
+    meshByBody = { [0] = meshWith(shoes), [1] = { { { "nothing", 0, 0, 0 } } } } }
+  IKFoot.ModelAnalysisCache = {}
+  local q = makeModel(broken)
+  q:SetBodygroup(1, 1)
+  local bq = RT.GetIKBones(q)
+  check("mask without weights falls back to mask 0", bq.profile.timing.body_fallback == true and followerByName(bq, "shoe_L") ~= nil)
+
+  IKFoot.InvalidateModelCache(def.model)
+  check("invalidate removes every outfit of the model", IKFoot.ModelAnalysisCache[def.model] == nil and IKFoot.ModelAnalysisCache[def.model .. "#1"] == nil)
+  check("invalidate keeps other models", IKFoot.ModelAnalysisCache[broken.model .. "#1"] ~= nil)
+end
+
+-- on disk: one file per outfit, both deleted with the model
+do
+  local DISK = {}
+  file = {
+    Exists = function(p) return DISK[p] ~= nil end, Read = function(p) return DISK[p] end,
+    Write = function(p, d) DISK[p] = d end, Delete = function(p) DISK[p] = nil end, CreateDir = function() end,
+    Find = function(pattern)
+      local dir = pattern:match("^(.*)/") or ""
+      local out = {}
+      for p in pairs(DISK) do if p:sub(1, #dir + 1) == dir .. "/" then out[#out + 1] = p:sub(#dir + 2) end end
+      return out
+    end,
+    Size = function() return 777 end,
+  }
+  ClientsideModel = function()
+    local ent = {}
+    function ent:SetNoDraw() end
+    function ent:LookupSequence(n) return n == "reference" and 0 or -1 end
+    function ent:ResetSequence() end
+    function ent:SetCycle() end
+    function ent:SetupBones() end
+    function ent:LookupBone(n) return n:find("L_Foot", 1, true) and 1 or 2 end
+    function ent:GetBoneMatrix(b) return { GetTranslation = function() return Vector(0, 0, 3.5) end } end
+    function ent:GetPos() return Vector(0, 0, 0) end
+    function ent:Remove() end
+    return ent
+  end
+  local shoes = { blob("shoe_L", 3, 4, 1.5, 4.5, 2, 1.5), blob("shoe_R", 3, -4, 1.5, 4.5, 2, 1.5) }
+  local M = "models/player/outfits2.mdl"
+  local def = { model = M, bones = bonesWith({ { "shoe_L", 0 }, { "shoe_R", 0 } }),
+    groups = { { "shoes", 2, 1 } }, meshByBody = { [0] = feetMesh(), [1] = meshWith(shoes) } }
+  -- a model with a longer name that starts the same must survive the delete
+  local other = { model = "models/player/outfits2.mdl_v2.mdl", bones = legs(), mesh = feetMesh() }
+  IKFoot.ModelAnalysisCache = {}
+  local ply = makeModel(def)
+  RT.GetIKBones(ply)
+  ply:SetBodygroup(0, 0)
+  RT.GetIKBones(ply)
+  RT.GetIKBones(makeModel(other))
+  local n = 0
+  for _ in pairs(DISK) do n = n + 1 end
+  check("disk: a file per outfit", n == 3, n)
+  IKFoot.ModelAnalysisCache = {}
+  local reads = MESH_READS
+  ply:SetBodygroup(0, 1)
+  local b = RT.GetIKBones(ply)
+  check("disk: outfit read back with its followers", MESH_READS == reads and followerByName(b, "shoe_L") ~= nil, MESH_READS - reads)
+  IKFoot.InvalidateModelCache(M)
+  n = 0
+  local left
+  for p in pairs(DISK) do n = n + 1; left = p end
+  check("disk: invalidate deletes every outfit, keeps the other model", n == 1 and left:find("v2", 1, true) ~= nil, left)
   file, ClientsideModel = nil, nil
 end
 

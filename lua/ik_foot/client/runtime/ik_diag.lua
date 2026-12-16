@@ -532,6 +532,7 @@ local function BonesTable(ply, bones)
 	return {
 		valid = bones.valid,
 		bone_count = bones.boneCount,
+		body = bones.body, -- bodygroup mask the analysis used (0 = defaults)
 		names = bones.names,
 		aux_roots = aux,
 		followers = followers,

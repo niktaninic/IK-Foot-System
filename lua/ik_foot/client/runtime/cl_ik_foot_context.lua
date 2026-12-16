@@ -393,16 +393,16 @@ end
 -- read = the engine building every vertex as a lua table, scan = our loop
 -- over them. nobody had measured which of the two hurts; now every first
 -- look at a model records it (see ik_foot_profile_model)
-local function AnalyzeMesh(model, footBones, lod)
+local function AnalyzeMesh(model, footBones, lod, body)
 	local result = {
 		weighted = {}, hasWeights = false, footSoleZ = nil, lowestZ = nil,
 		footLength = 0, footWidth = 0, footVerts = 0,
 		centroids = {}, counts = {}, minZ = {}, maxZ = {}, lowRegion = {},
-		timing = { read = 0, scan = 0, verts = 0, lod = lod or 0 },
+		timing = { read = 0, scan = 0, verts = 0, lod = lod or 0, body = body or 0 },
 	}
 	local sums, counts, minZ, maxZ = {}, result.counts, result.minZ, result.maxZ
 	local t0 = NowMs()
-	local meshes = util.GetModelMeshes(model, lod or 0)
+	local meshes = util.GetModelMeshes(model, lod or 0, body or 0)
 	local t1 = NowMs()
 	result.timing.read = t1 - t0
 	if not meshes then return result end
@@ -536,6 +536,46 @@ local function ReadBindAnkles(model, footNames)
 end
 
 -- =====================================================================
+-- bodygroups
+-- =====================================================================
+-- the mesh read above used to ask for the model with every bodygroup on its
+-- first option. shoes, boots or long coats that live in a bodygroup (common
+-- on playermodels with outfit choices) were simply not in the analysis: their
+-- bones were never found as foot followers and the shoes stayed behind when
+-- the ik moved the feet. now the player's own bodygroups are analysed.
+--
+-- gmod has no getter for an entity's combined "body" value and the wiki does
+-- not say how util.GetModelMeshes' bodygroupMask is built, so this is the
+-- source engine's own encoding (studio.cpp, m_nBody): every bodygroup adds
+-- value * base, where base is the product of the option counts of the groups
+-- before it. NOT confirmed in game yet: ik_foot_profile_model prints the
+-- vertex counts for mask 0 and for your bodygroups, switch an outfit and see
+-- whether they change. if the engine returns a mesh without any bone weights
+-- for a mask, the analysis falls back to mask 0, i.e. to the old behaviour
+local function BodyValue(ply)
+	if not (isfunction(ply.GetNumBodyGroups) and isfunction(ply.GetBodygroup) and isfunction(ply.GetBodygroupCount)) then
+		return 0
+	end
+	local body, base = 0, 1
+	for i = 0, (ply:GetNumBodyGroups() or 0) - 1 do
+		local count = ply:GetBodygroupCount(i) or 1
+		if count > 1 then
+			body = body + math.Clamp(ply:GetBodygroup(i) or 0, 0, count - 1) * base
+			base = base * count
+		end
+	end
+	return body
+end
+RT.BodyValue = BodyValue
+
+-- the analysis cache key: the model, plus its bodygroups when not default
+local function ProfileKey(model, body)
+	if not body or body == 0 then return model end
+	return model .. "#" .. body
+end
+RT.ProfileKey = ProfileKey
+
+-- =====================================================================
 -- model profile cache on disk (data/ik_foot/models/*.json)
 -- =====================================================================
 -- the mesh read above is paid once per model per SESSION otherwise: every
@@ -547,7 +587,8 @@ end
 -- everything is stored as plain numbers and arrays: no trust in how vectors
 -- or numeric keys survive the json round trip
 
-local ANALYSIS_VERSION = 1
+-- 2: one file per model AND bodygroup combination
+local ANALYSIS_VERSION = 2
 local CACHE_DIR = "ik_foot/models"
 -- a first look slower than this is printed (debug on: every first look)
 local SLOW_ANALYSIS_MS = 50
@@ -557,8 +598,14 @@ local function DiskCacheAvailable()
 		and isfunction(file.Size) and istable(util) and isfunction(util.TableToJSON) and isfunction(util.JSONToTable)
 end
 
-local function CachePath(model)
-	return CACHE_DIR .. "/" .. string.gsub(string.lower(model), "[^%w]", "_") .. ".json"
+local function CacheName(model)
+	return (string.gsub(string.lower(model), "[^%w]", "_"))
+end
+
+local function CachePath(model, body)
+	local name = CacheName(model)
+	if body and body ~= 0 then name = name .. "_b" .. body end
+	return CACHE_DIR .. "/" .. name .. ".json"
 end
 
 -- without a size we could not tell a changed model from the old one: no cache
@@ -569,7 +616,7 @@ end
 
 local function Num(v) return isnumber(v) and v == v and v > -math.huge and v < math.huge end
 
-local function EncodeProfile(model, stamp, boneCount, profile)
+local function EncodeProfile(model, body, stamp, boneCount, profile)
 	local mesh = profile.mesh
 	local weighted, boneRows = {}, {}
 	for bone in pairs(mesh.weighted) do weighted[#weighted + 1] = bone end
@@ -581,7 +628,7 @@ local function EncodeProfile(model, stamp, boneCount, profile)
 	local low = {}
 	for side, v in pairs(mesh.lowRegion or {}) do low[side] = { v.x, v.y, v.z } end
 	return {
-		version = ANALYSIS_VERSION, model = model, stamp = stamp, bone_count = boneCount,
+		version = ANALYSIS_VERSION, model = model, body = body, stamp = stamp, bone_count = boneCount,
 		mesh = {
 			has_weights = mesh.hasWeights, foot_sole_z = mesh.footSoleZ, lowest_z = mesh.lowestZ,
 			foot_length = mesh.footLength, foot_width = mesh.footWidth, foot_verts = mesh.footVerts,
@@ -593,8 +640,8 @@ local function EncodeProfile(model, stamp, boneCount, profile)
 end
 
 -- nil on anything unexpected: then the model is simply analysed again
-local function DecodeProfile(data, model, stamp, boneCount)
-	if not istable(data) or data.version ~= ANALYSIS_VERSION or data.model ~= model
+local function DecodeProfile(data, model, body, stamp, boneCount)
+	if not istable(data) or data.version ~= ANALYSIS_VERSION or data.model ~= model or data.body ~= body
 		or data.stamp ~= stamp or data.bone_count ~= boneCount or not istable(data.mesh) then
 		return nil
 	end
@@ -631,52 +678,62 @@ local function DecodeProfile(data, model, stamp, boneCount)
 	return { mesh = mesh, bindAnkle = bind, timing = { source = "disk", first = istable(data.timing) and data.timing or nil } }
 end
 
-local function LoadProfile(model, boneCount)
+local function LoadProfile(model, body, boneCount)
 	if not DiskCacheAvailable() then return nil end
-	local path = CachePath(model)
+	local path = CachePath(model, body)
 	if not file.Exists(path, "DATA") then return nil end
 	local stamp = ModelStamp(model)
 	if not stamp then return nil end
 	local t0 = NowMs()
 	local ok, data = pcall(util.JSONToTable, file.Read(path, "DATA") or "")
-	local profile = ok and DecodeProfile(data, model, stamp, boneCount) or nil
+	local profile = ok and DecodeProfile(data, model, body, stamp, boneCount) or nil
 	if profile then profile.timing.load = NowMs() - t0 end
 	return profile
 end
 
 -- true when the profile is on disk now
-local function SaveProfile(model, boneCount, profile)
+local function SaveProfile(model, body, boneCount, profile)
 	if not DiskCacheAvailable() then return false end
 	-- a failed bind pose read may be a fluke (model not loaded yet): only
 	-- what worked goes to disk, the rest is tried again next session
 	if not profile.bindAnkle then return false end
 	local stamp = ModelStamp(model)
 	if not stamp then return false end
-	local json = util.TableToJSON(EncodeProfile(model, stamp, boneCount, profile))
+	local json = util.TableToJSON(EncodeProfile(model, body, stamp, boneCount, profile))
 	if not json then return false end
 	if isfunction(file.CreateDir) then file.CreateDir(CACHE_DIR) end
-	file.Write(CachePath(model), json)
-	return file.Exists(CachePath(model), "DATA")
+	file.Write(CachePath(model, body), json)
+	return file.Exists(CachePath(model, body), "DATA")
 end
 
+-- one model: every bodygroup combination of it. nil: everything
 local function DeleteProfile(model)
 	if not DiskCacheAvailable() or not isfunction(file.Delete) then return end
-	if model then
-		file.Delete(CachePath(model))
-	elseif isfunction(file.Find) then
-		for _, name in ipairs(file.Find(CACHE_DIR .. "/*.json", "DATA") or {}) do
+	if model then file.Delete(CachePath(model)) end
+	if not isfunction(file.Find) then return end
+	local base = model and CacheName(model)
+	for _, name in ipairs(file.Find(CACHE_DIR .. "/*.json", "DATA") or {}) do
+		if not base or string.match(name, "^(.-)_b%d+%.json$") == base then
 			file.Delete(CACHE_DIR .. "/" .. name)
 		end
 	end
 end
 
 -- the full first look at a model, timed. nothing cached here
-local function AnalyzeProfile(model, footBones, footNames, lod)
-	local mesh = AnalyzeMesh(model, footBones, lod)
+local function AnalyzeProfile(model, footBones, footNames, lod, body)
+	local mesh = AnalyzeMesh(model, footBones, lod, body)
+	local fellBack = false
+	if (body or 0) ~= 0 and not mesh.hasWeights then
+		-- the engine gave nothing usable for this mask (see BodyValue)
+		local plain = AnalyzeMesh(model, footBones, lod, 0)
+		plain.timing.read = plain.timing.read + mesh.timing.read
+		plain.timing.scan = plain.timing.scan + mesh.timing.scan
+		mesh, fellBack = plain, true
+	end
 	local t0 = NowMs()
 	local bind = ReadBindAnkles(model, footNames)
 	local timing = {
-		source = "analysis", lod = lod or 0,
+		source = "analysis", lod = lod or 0, body = body or 0, body_fallback = fellBack or nil,
 		read = mesh.timing.read, scan = mesh.timing.scan, verts = mesh.timing.verts,
 		bind = NowMs() - t0,
 	}
@@ -694,11 +751,11 @@ local function ReportAnalysis(model, timing, saved)
 		saved and "kept on disk, next time it is free" or "not kept on disk, it will be measured again next session"))
 end
 
-local function BuildBoneSet(ply, model)
+local function BuildBoneSet(ply, model, body)
 	-- boneCount first: GetIKBones keeps a set while model and bone count match,
 	-- also a set for a model without usable legs. it was only filled in for
 	-- valid sets, so those were rebuilt (all bones searched by name) every frame
-	local bones = { model = model, valid = false, boneCount = ply:GetBoneCount() or 0 }
+	local bones = { model = model, body = body or 0, valid = false, boneCount = ply:GetBoneCount() or 0 }
 
 	bones.lThigh = LookupFirst(ply, BONE_NAMES.lThigh)
 	bones.rThigh = LookupFirst(ply, BONE_NAMES.rThigh)
@@ -747,12 +804,13 @@ local function BuildBoneSet(ply, model)
 	if bones.lToe then footBones[bones.lToe] = true end
 	if bones.rToe then footBones[bones.rToe] = true end
 
-	local profile = IKFoot.ModelAnalysisCache[model] or LoadProfile(model, bones.boneCount)
+	local key = ProfileKey(model, bones.body)
+	local profile = IKFoot.ModelAnalysisCache[key] or LoadProfile(model, bones.body, bones.boneCount)
 	if not profile then
-		profile = AnalyzeProfile(model, footBones, { left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) })
-		ReportAnalysis(model, profile.timing, SaveProfile(model, bones.boneCount, profile))
+		profile = AnalyzeProfile(model, footBones, { left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) }, 0, bones.body)
+		ReportAnalysis(key, profile.timing, SaveProfile(model, bones.body, bones.boneCount, profile))
 	end
-	IKFoot.ModelAnalysisCache[model] = profile
+	IKFoot.ModelAnalysisCache[key] = profile
 	bones.profile = profile
 
 	-- extra root bones that must follow the body drop
@@ -952,14 +1010,18 @@ RT.PENDING_BONES = PENDING
 
 function RT.GetIKBones(ply)
 	local model = ply:GetModel()
+	local body = BodyValue(ply)
 	local bones = ply.IKBones
-	if bones and bones.model == model and bones.boneCount == (ply:GetBoneCount() or 0) then return bones end
+	-- an outfit change (bodygroups) counts like a model change: other shoes
+	-- may hang on other bones
+	if bones and bones.model == model and bones.body == body and bones.boneCount == (ply:GetBoneCount() or 0) then return bones end
 
 	-- the disk is checked first: a cached model is no reason to wait
-	if not IKFoot.ModelAnalysisCache[model] then
-		IKFoot.ModelAnalysisCache[model] = LoadProfile(model, ply:GetBoneCount() or 0)
+	local key = ProfileKey(model, body)
+	if not IKFoot.ModelAnalysisCache[key] then
+		IKFoot.ModelAnalysisCache[key] = LoadProfile(model, body, ply:GetBoneCount() or 0)
 	end
-	local fresh = not IKFoot.ModelAnalysisCache[model]
+	local fresh = not IKFoot.ModelAnalysisCache[key]
 	if fresh and ply ~= LocalPlayer() and RealTime() < nextAnalysis then
 		-- its turn comes later. the old set's offsets still have to go now
 		if bones and RT.Apply and RT.Apply.StripIKFromBones then RT.Apply.StripIKFromBones(ply, bones) end
@@ -981,9 +1043,9 @@ function RT.GetIKBones(ply)
 		if RT.State then RT.State.Reset(ply) end
 	end
 
-	bones = BuildBoneSet(ply, model)
+	bones = BuildBoneSet(ply, model, body)
 	ply.IKBones = bones
-	if fresh and IKFoot.ModelAnalysisCache[model] then nextAnalysis = RealTime() + ANALYSIS_GAP end
+	if fresh and IKFoot.ModelAnalysisCache[key] then nextAnalysis = RealTime() + ANALYSIS_GAP end
 	return bones
 end
 
@@ -997,7 +1059,11 @@ end
 
 function IKFoot.InvalidateModelCache(model)
 	if model then
-		IKFoot.ModelAnalysisCache[model] = nil
+		-- the model with every outfit it was seen in
+		local prefix = model .. "#"
+		for key in pairs(IKFoot.ModelAnalysisCache) do
+			if key == model or string.sub(key, 1, #prefix) == prefix then IKFoot.ModelAnalysisCache[key] = nil end
+		end
 	else
 		IKFoot.ModelAnalysisCache = {}
 	end
@@ -1018,6 +1084,7 @@ concommand.Add("ik_foot_profile_model", function(_, _, args)
 		return
 	end
 	local model = ply:GetModel()
+	local body = BodyValue(ply)
 	local footBones = { [bones.lFoot] = true, [bones.rFoot] = true }
 	if bones.lToe then footBones[bones.lToe] = true end
 	if bones.rToe then footBones[bones.rToe] = true end
@@ -1031,21 +1098,47 @@ concommand.Add("ik_foot_profile_model", function(_, _, args)
 		lods = { 0, math.floor(tonumber(arg)) }
 	end
 
-	local p = AnalyzeProfile(model, footBones, footNames, 0)
+	local p = AnalyzeProfile(model, footBones, footNames, 0, body)
 	local t = p.timing
 	MsgC(Color(100, 255, 100), "[IK Foot] ", Color(255, 255, 255), string.format(
 		"%s: first look %.1f ms = mesh read %.1f + scan %.1f + bind pose %.1f (%d vertices)\n",
 		model, t.total, t.read, t.scan, t.bind, t.verts))
-	local cached = IKFoot.ModelAnalysisCache[model]
+	local cached = IKFoot.ModelAnalysisCache[ProfileKey(model, body)]
 	if cached and cached.timing then
 		local ct = cached.timing
 		print(string.format("  this session it came from: %s%s", ct.source or "?",
 			ct.load and string.format(" (%.1f ms)", ct.load) or ""))
 	end
+
+	-- bodygroups: what was asked for, and whether the engine answered with a
+	-- different mesh. same vertex count and bones for mask 0 and yours while
+	-- wearing a non-default outfit = the mask encoding is wrong (see BodyValue)
+	local groups = {}
+	if isfunction(ply.GetNumBodyGroups) then
+		for i = 0, (ply:GetNumBodyGroups() or 0) - 1 do
+			local count = ply:GetBodygroupCount(i) or 1
+			if count > 1 then
+				groups[#groups + 1] = string.format("%s=%d/%d", ply:GetBodygroupName(i) or tostring(i), ply:GetBodygroup(i) or 0, count)
+			end
+		end
+	end
+	print(string.format("  bodygroups: %s  (mask %d)%s", #groups > 0 and table.concat(groups, " ") or "none",
+		body, t.body_fallback and "  NO WEIGHTS FOR THIS MASK, analysed with mask 0" or ""))
+	if body ~= 0 then
+		local plain, mine = AnalyzeMesh(model, footBones, 0, 0), AnalyzeMesh(model, footBones, 0, body)
+		local only = {}
+		for bone in pairs(mine.centroids) do
+			if not plain.centroids[bone] then only[#only + 1] = ply:GetBoneName(bone) or tostring(bone) end
+		end
+		table.sort(only)
+		print(string.format("  mask 0: %d vertices   mask %d: %d vertices   bones only in your outfit: %s",
+			plain.timing.verts, body, mine.timing.verts, #only > 0 and table.concat(only, ", ") or "none"))
+	end
+
 	if #lods > 1 then
 		print("  lod   read ms  scan ms  vertices  sole z  foot len  lowest z  bones")
 		for _, lod in ipairs(lods) do
-			local m = AnalyzeMesh(model, footBones, lod)
+			local m = AnalyzeMesh(model, footBones, lod, body)
 			local n = 0
 			for _ in pairs(m.centroids) do n = n + 1 end
 			print(string.format("  %3d  %8.1f %8.1f  %8d  %6s  %8.2f  %8s  %5d", lod, m.timing.read, m.timing.scan, m.timing.verts,

@@ -369,7 +369,7 @@ state desynced / model changed / something (PAC3, probably) touched bones
 | --- | --- |
 | `ik_foot_menu` | Open the settings menu (also `!ikfoot` / `/ikfoot` in chat) |
 | `ik_foot_hard_reset` | Remove all of the IK's bone changes and state, forget the model's cached analysis (memory and disk), then start over |
-| `ik_foot_profile_model [lod\|all]` | Time the first look at your model (mesh read, scan, bind pose) without changing anything; with a lod or `all` the lower detail meshes are timed and compared too |
+| `ik_foot_profile_model [lod\|all]` | Time the first look at your model (mesh read, scan, bind pose) without changing anything; shows your bodygroups and compares their mesh with the default one; with a lod or `all` the lower detail meshes are timed and compared too |
 | `ik_foot_diag` | Short report in the console: model, measurements, limits, recent events, likely causes |
 | `ik_foot_dump` | Full state to `garrysmod/data/ik_foot/dump_<date>.json` |
 | `ik_foot_capture [seconds] [detail]` | Record up to 60 s at 30 Hz to `data/ik_foot/capture_<date>.json` |
