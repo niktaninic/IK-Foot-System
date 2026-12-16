@@ -23,6 +23,8 @@ local function Deactivate(ply, bones)
 		RT.Apply.ResetPlayer(ply, bones)
 		ply.IKActive = nil
 	end
+	-- frames the lod skipped belong to the old run, not to the next one
+	ply.IKLodSkipped = nil
 end
 
 -- escalation ladder: soft recover -> reset through the blend layer -> the
@@ -32,14 +34,51 @@ end
 -- below that the cooldown ran out first, the count restarted at 1 every
 -- time and the hard reset never came: exactly the players with a slow pc
 -- and a broken model got stuck in a loop
-local function HandleFailure(ply, bones, threshold)
+--
+-- and the ladder has a top. a model that breaks the ik every time used to
+-- go round it forever: ~10-20 hard resets per 10 s, each one zeroing other
+-- addons' manipulations on those bones too. after MAX_HARD_RESETS the ik is
+-- switched off for that player until its model changes (or
+-- ik_foot_hard_reset). a hard reset counts for HARD_RESET_MEMORY seconds
+local MAX_HARD_RESETS = 3
+local HARD_RESET_MEMORY = 30
+
+local function GiveUp(ply)
+	ply.IKGaveUpModel = ply:GetModel() or ""
+	ply.IKHardResets = nil
+	local who = ply == LocalPlayer() and "your character" or tostring(ply:Nick())
+	MsgC(Color(255, 170, 80), "[IK Foot] ", Color(255, 255, 255), string.format(
+		"gave up on %s (%s): %d hard resets did not help. the ik stays off until the model changes or ik_foot_hard_reset\n",
+		who, ply.IKGaveUpModel, MAX_HARD_RESETS))
+	if RT.Diag then RT.Diag.Event(ply, "gave_up", nil, { model = ply.IKGaveUpModel }) end
+end
+
+-- hardReset: only for real errors. "no skeleton" is a state, not a crash: a
+-- model still loading, a sit-anywhere addon moving the player away from its
+-- bones. it used to climb the same ladder, i.e. zero other addons' bone
+-- manipulations every couple of seconds, and with the give up below it would
+-- have switched the ik off for good over a player sitting on a chair. now it
+-- stops at the harmless reset and just keeps checking
+local function HandleFailure(ply, bones, threshold, hardReset)
 	local fails = (ply.IKFailCount or 0) + 1
 	ply.IKFailCount = fails
 	if fails == threshold then
 		RT.State.SoftRecover(ply)
 	elseif fails >= threshold * 2 then
 		if (ply.IKLastResetTime or 0) + RESET_COOLDOWN <= CurTime() then
-			if fails >= threshold * 3 then
+			if hardReset and fails >= threshold * 3 then
+				local now = RealTime()
+				if now - (ply.IKLastHardReset or -math.huge) > HARD_RESET_MEMORY then ply.IKHardResets = 0 end
+				if (ply.IKHardResets or 0) >= MAX_HARD_RESETS then
+					-- the zeroing below already happened MAX times: one more
+					-- would only wipe the other addons' bones again
+					RT.Apply.ResetPlayer(ply, bones)
+					ply.IKActive = nil
+					GiveUp(ply)
+					return
+				end
+				ply.IKHardResets = (ply.IKHardResets or 0) + 1
+				ply.IKLastHardReset = now
 				RT.Apply.HardResetPlayer(ply)
 				fails = 0
 			else
@@ -120,6 +159,13 @@ local function ProcessPlayer(ply)
 		lodStride = LodStride(distSqr)
 	end
 
+	-- gave up on this model (see HandleFailure): plain animation until the
+	-- model changes. our offsets were already removed when it gave up
+	if ply.IKGaveUpModel then
+		if ply.IKGaveUpModel == ply:GetModel() then return end
+		ply.IKGaveUpModel = nil
+	end
+
 	local bones = RT.GetIKBones(ply)
 	local params = RT.GetParams(ply)
 
@@ -178,14 +224,17 @@ local function ProcessPlayer(ply)
 	if not ok then
 		ReportError(ply, errOrResult)
 		if RT.Diag then RT.Diag.Event(ply, "process_error", nil, { error = tostring(errOrResult), fails = (ply.IKFailCount or 0) + 1 }) end
-		HandleFailure(ply, bones, 5)
+		HandleFailure(ply, bones, 5, true)
 		return
 	end
 
 	if not errOrResult then
 		-- skeleton came back empty. probably still loading
 		if RT.Diag then RT.Diag.Event(ply, "no_skeleton", nil, { fails = (ply.IKFailCount or 0) + 1 }) end
-		HandleFailure(ply, bones, 6)
+		HandleFailure(ply, bones, 6, false)
+		-- the strip above already took our offsets off and nothing was put
+		-- back: say so, or the lod would "keep" offsets that are not there
+		ply.IKActive = nil
 		return
 	end
 
@@ -221,7 +270,8 @@ hook.Add("PostDrawTranslucentRenderables", "IKFoot_Debug3D", function(depth, sky
 	if not debugCvar or debugCvar:GetInt() <= 0 then return end
 	local frame = FrameNumber()
 	for _, ply in ipairs(player.GetAll()) do
-		if IsValid(ply) and ply.IKResult and (ply.IKResultFrame or 0) >= frame - 1 then
+		-- a lod player is solved every few frames: its result stays drawn
+		if IsValid(ply) and ply.IKResult and ply.IKActive and (ply.IKResultFrame or 0) >= frame - LOD_MAX_STRIDE then
 			RT.Controller.DrawDebug(ply, ply.IKResult)
 		end
 	end

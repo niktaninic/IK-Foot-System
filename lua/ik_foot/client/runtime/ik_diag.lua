@@ -532,6 +532,7 @@ local function BonesTable(ply, bones)
 	return {
 		valid = bones.valid,
 		bone_count = bones.boneCount,
+		body = bones.body, -- bodygroup mask the analysis used (0 = defaults)
 		names = bones.names,
 		aux_roots = aux,
 		followers = followers,
@@ -544,6 +545,9 @@ local function BonesTable(ply, bones)
 			foot_length = R(mesh.footLength), foot_width = R(mesh.footWidth), foot_verts = mesh.footVerts,
 		},
 		bind_ankle = prof.bindAnkle and { left = R(prof.bindAnkle.left), right = R(prof.bindAnkle.right) } or nil,
+		-- how long the first look at this model took and where it came from
+		-- this session (analysis / disk). the hitch question in numbers
+		analysis_timing = prof.timing,
 	}
 end
 

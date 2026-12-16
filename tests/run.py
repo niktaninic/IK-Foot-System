@@ -19,8 +19,50 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAILS = []
 
 
+def lua_json(lua):
+    """A real json round trip for the Lua side, like gmod's util.TableToJSON /
+    util.JSONToTable: a table with keys 1..n is an array, anything else an
+    object with string keys (so code that relies on numeric keys surviving
+    breaks here too)."""
+    def to_py(v):
+        if lupa.lua_type(v) == "table":
+            items = list(v.items())
+            n = len(items)
+            if n and all(isinstance(k, int) for k, _ in items) and sorted(k for k, _ in items) == list(range(1, n + 1)):
+                return [to_py(v[i]) for i in range(1, n + 1)]
+            if not n:
+                return []
+            return {str(k): to_py(x) for k, x in items}
+        if lupa.lua_type(v) is not None:
+            raise TypeError("can not encode a lua " + lupa.lua_type(v))
+        return v
+
+    def to_lua(v):
+        if isinstance(v, list):
+            return lua.table_from({i + 1: to_lua(x) for i, x in enumerate(v)})
+        if isinstance(v, dict):
+            return lua.table_from({k: to_lua(x) for k, x in v.items()})
+        return v
+
+    def encode(t):
+        try:
+            return json.dumps(to_py(t))
+        except (TypeError, ValueError):
+            return None
+
+    def decode(s):
+        try:
+            return to_lua(json.loads(s))
+        except ValueError:
+            return None
+    return encode, decode
+
+
 def run(test, setup=""):
     lua = lupa.LuaRuntime()
+    enc, dec = lua_json(lua)
+    lua.globals().PY_JSON_ENCODE = enc
+    lua.globals().PY_JSON_DECODE = dec
     lua.execute('ROOT = %r; %s' % (ROOT, setup))
     lua.execute('dofile(ROOT .. "/tests/%s")' % test)
     return lua

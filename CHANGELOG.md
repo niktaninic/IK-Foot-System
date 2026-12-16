@@ -1,9 +1,46 @@
 # Changelog
 
-Detailed notes per version. "Test" numbers come from the offline simulation in `tests/` (fake engine), not from measurements in Garry's Mod.
+Detailed notes per version. "Test" numbers come from the offline simulation in `tests/` (fake engine).
 
 ## Unreleased
 
+- Bodygroups: the model analysis read the mesh with every bodygroup on its first option, so shoes or
+  boots that live in a bodygroup (outfit choices) were never found as foot followers and stayed behind
+  when the IK moved the feet. The player's own bodygroups are analysed now, cached per model and outfit
+  (memory and disk), and an outfit change rebuilds the bone set. The mask uses the Source engine's body
+  value encoding. `ik_foot_profile_model` prints your bodygroups, the mask and the vertex counts for mask 0
+  vs yours (and the bones only your outfit has). A mask that comes back without bone weights falls back to
+  mask 0, the old behaviour.
+- "No skeleton" (model still loading, a sit addon moving the player away from its bones) no longer climbs
+  to hard resets: it used to zero other addons' bone manipulations every couple of seconds, and with the
+  new give-up it would have switched the IK off for good. It now stops at the harmless reset and comes back
+  with the skeleton (test: 30 s without a skeleton, 0 hard resets, IK back afterwards).
+- A player leaving the IK (disabled, out of range) no longer carries LOD-skipped frames into its next run.
+- The debug overlay of LOD players no longer flickers on skipped frames.
+- The menu says "Stopped after repeated errors" when the IK gave up on your model, instead of "not drawn
+  (first person?)". `ik_foot_profile_model` is in the About page's command list.
+- Ground height queries for stair placement and the drop-off walk use a light trace (`Ground.TraceZ`)
+  instead of a full sample with its table and vectors (up to ~20 in a row per placement).
+- Model analysis is kept on disk (`data/ik_foot/models/*.json`, a few KB per model), keyed by the model
+  path, the `.mdl` file size and the bone count. A model seen once is not read again next session or after
+  a map change; a changed model, another skeleton or a broken file mean a fresh analysis. A model on disk
+  also skips the one-new-model-per-0.3 s queue. `ik_foot_hard_reset` forgets the disk copy too.
+- Every first look at a model is timed (mesh read / scan / bind pose, vertex count): printed when it takes
+  50 ms or more (always with the debug overlay), and in `ik_foot_dump` as `analysis_timing`.
+  `ik_foot_profile_model [lod|all]` measures it on demand and compares lower LODs, to see whether a cheaper
+  mesh would give the same sole height and foot size.
+- A model that breaks the IK every time no longer goes round the reset ladder forever (~9 hard resets per
+  10 s at 20 fps in the test, ~19 above, each one zeroing other addons' manipulations on those bones too).
+  After 3 hard resets within 30 s the IK switches off for that player, says so once in the console, and
+  stays off until the model changes or `ik_foot_hard_reset`.
+- Walking on flat ground no longer builds two fresh stair-stepper feet (with their history tables) every
+  frame for every player: they are reset once when the stepper has blended out.
+- "Reset all settings" now also resets the Performance and Diagnostics settings (others, distance, LOD,
+  history, console print), and presets save and load them too.
+- First sight of a model: the mesh scan keeps only the vertices near the bottom instead of a copy of
+  every vertex, and other players get at most one new model analysed per 0.3 s (the rest keep their plain
+  animation a moment longer; your own character never waits). The engine's mesh read is one call that can
+  not be spread over frames.
 - Distance LOD for other players (`ik_foot_lod_distance`, default 1000, in the Performance page). Beyond it
   a player is solved every 2nd frame, every 3rd at twice the distance, at most every 4th and never more
   than 0.1 s apart. Skipped frames keep the last offsets on the bones and skip both bone setups; the
@@ -20,14 +57,13 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 - Less garbage per frame: bone lists cached on the bone set, blend bookkeeping reuses its tables and
   vectors, stepper argument table reused. Measured in the fake engine: strip + apply ~17 % fewer bytes,
   `Calculate` itself barely changed (~0.5 %, almost everything there is trace and result vectors).
-  Not measured in Garry's Mod.
 
 ## 0.51
 
 Also in 0.51: a new settings menu (pages, search, style presets, per-setting explanations and reset buttons), client-only performance options for other players (`ik_foot_others`, `ik_foot_max_distance`) and in-game diagnostics (`ik_foot_diag`, `ik_foot_dump`, `ik_foot_capture`). Steep stairs: a foot no longer plants on the edge of the step above when going down.
 
 Fixes found in a full review of the per-frame pipeline. "Verified" below means the offline tests
-(`tests/run.py`, fake engine), not confirmed in Garry's Mod yet.
+(`tests/run.py`, fake engine).
 
 - Bone layer composed rotations per euler component. With any other rotation on the same bone
   (another addon, a PAC bone part on a leg) the drawn foot ended up away from the solver's result

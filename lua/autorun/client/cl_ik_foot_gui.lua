@@ -215,8 +215,21 @@ end
 
 local PRESETS = {}
 
+-- every setting the menu shows: the synced config AND this client's own
+-- preferences (performance, diagnostics). "reset all" and the presets used to
+-- walk only the config, so the lod / distance / others sliders quietly
+-- survived a full reset and never made it into a preset
+local ALL_SPECS = {}
+for _, entry in ipairs(ENTRIES) do ALL_SPECS[#ALL_SPECS + 1] = entry end
+do
+	local keys = {}
+	for key in pairs(CLIENT_SPECS) do keys[#keys + 1] = key end
+	table.sort(keys) -- pairs order is random, a reset should not be
+	for _, key in ipairs(keys) do ALL_SPECS[#ALL_SPECS + 1] = CLIENT_SPECS[key] end
+end
+
 local OWN_CVARS = {}
-for _, entry in ipairs(ENTRIES) do OWN_CVARS[entry.cvar] = entry end
+for _, spec in ipairs(ALL_SPECS) do OWN_CVARS[spec.cvar] = spec end
 
 local function LoadPresets()
 	local json = file.Exists(PRESET_FILE, "DATA") and file.Read(PRESET_FILE, "DATA")
@@ -230,9 +243,9 @@ end
 
 local function CurrentSettings()
 	local settings = {}
-	for _, entry in ipairs(ENTRIES) do
-		local value = CvarValue(entry)
-		if value ~= nil then settings[entry.cvar] = value end
+	for _, spec in ipairs(ALL_SPECS) do
+		local value = CvarValue(spec)
+		if value ~= nil then settings[spec.cvar] = value end
 	end
 	return settings
 end
@@ -271,6 +284,11 @@ local function IKStatus()
 	local cv = GetConVar("ik_foot")
 	if cv and not cv:GetBool() then return "off", "Turned off" end
 	if not ply:Alive() then return "warn", "Paused while dead" end
+	-- the ik gave up on this model after repeated errors (see the console):
+	-- without this the menu said "not drawn (first person?)", a wild goose chase
+	if ply.IKGaveUpModel and ply.IKGaveUpModel == ply:GetModel() then
+		return "bad", "Stopped after repeated errors - Reset character to retry"
+	end
 	local bones = ply.IKBones
 	if bones and not bones.valid then return "bad", "This model has no usable leg bones" end
 	if RT.CanManipulateBones and not RT.CanManipulateBones(ply) then return "warn", "Paused (vehicle, noclip or ladder)" end
@@ -787,7 +805,7 @@ function Build.presets(scroll)
 	local reset = Card(scroll, "Start over", nil)
 	ButtonGrid(reset, 2, {
 		{ "Reset all settings to defaults", C.line, function()
-			for _, entry in ipairs(ENTRIES) do SetValue(entry, DefaultValue(entry)) end
+			for _, spec in ipairs(ALL_SPECS) do SetValue(spec, DefaultValue(spec)) end
 			Notify("All settings back to their defaults")
 		end, "icon16/arrow_undo.png" },
 	})
@@ -860,6 +878,7 @@ function Build.about(scroll)
 		"ik_foot_dump - save everything to data/ik_foot/",
 		"ik_foot_capture 10 [detail] - record 10 seconds, ik_foot_capture_stop ends early",
 		"ik_foot_hard_reset - forget your model and start fresh",
+		"ik_foot_profile_model [lod|all] - time the first look at your model",
 	}) do
 		TextLine(cmds, line, "IKFoot.Mono", C.text, 22)
 	end

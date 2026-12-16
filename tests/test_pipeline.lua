@@ -427,6 +427,21 @@ check("incident keeps the history before it", incident and #incident.before > 10
 check("incident keeps the history after it", incident and #incident.after > 5, incident and #incident.after)
 
 -- commands: report, dump, capture
+-- measuring the first look at your model: prints, changes nothing
+do
+  local realPrint, realMsgC, out = print, MsgC, {}
+  print = function(...) local t = {} for i, v in ipairs({...}) do t[i] = tostring(v) end out[#out + 1] = table.concat(t, " ") end
+  MsgC = function(...) for _, v in ipairs({...}) do if type(v) == "string" then out[#out + 1] = v end end end
+  local cachedBefore = IKFoot.ModelAnalysisCache[ply:GetModel()]
+  local ok, err = pcall(commands["ik_foot_profile_model"], nil, nil, { "all" })
+  print, MsgC = realPrint, realMsgC
+  local text = table.concat(out, "\n")
+  check("profile command runs", ok, err)
+  check("profile command prints the first look", text:find("first look", 1, true) ~= nil, text)
+  check("profile command prints the lod table", text:find("lod   read ms", 1, true) ~= nil, text)
+  check("profile command leaves the cache alone", IKFoot.ModelAnalysisCache[ply:GetModel()] == cachedBefore)
+  realPrint(text)
+end
 commands["ik_foot_diag"]()
 FILES = {}
 commands["ik_foot_dump"]()
@@ -468,11 +483,50 @@ ErrorNoHalt = function(msg) if msg:find("solver exploded", 1, true) then printed
 for _ = 1, 60 do Frame() end
 check("repeated errors reach the hard reset", hardResets > 0, hardResets)
 check("the error is printed without debug, and only once", printed == 1, printed)
+
+-- and it does not go round forever: 30 s of a broken model at 10 fps used
+-- to be 9 hard resets (each one wiping other addons' bones). now at most 3,
+-- then the ik is off for that model
+local realMsgC, gaveUp = MsgC, 0
+MsgC = function(...) for _, v in ipairs({...}) do if type(v) == "string" and v:find("gave up", 1, true) then gaveUp = gaveUp + 1 end end end
+for _ = 1, 240 do Frame() end
+check("at most 3 hard resets for a broken model", hardResets <= 3, hardResets)
+check("gave up once and said so", gaveUp == 1, gaveUp)
+check("gave up: ik off", not ply.IKActive)
+check("gave up: no ik offsets left", not WITH_PAC and (function()
+  local a = ply.manipAng[IDX[VB .. "R_Thigh"]] or Angle()
+  return math.abs(a.p) + math.abs(a.y) + math.abs(a.r) < 0.01
+end)() or WITH_PAC)
+MsgC = realMsgC
 RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt = realCalculate, realHardReset, realErrorNoHalt
 dt = realDt
 cvars.ik_foot_debug = DEBUG_LEVEL or "0"
 for _ = 1, 30 do Frame() end
-check("ik back after the errors stop", ply.IKActive and ply.IKResultFrame == frame)
+check("gave up: stays off for the same model", not ply.IKActive)
+-- the manual reset is the second chance
+commands["ik_foot_hard_reset"]()
+for _ = 1, 30 do Frame() end
+check("ik back after ik_foot_hard_reset", ply.IKActive and ply.IKResultFrame == frame)
+
+-- no skeleton for a long while (model loading, a sit addon moving the player
+-- away from its bones): not an error. no hard reset (it zeroes other addons'
+-- bones), no giving up, the ik simply comes back with the skeleton
+do
+  local realBuild, realHardReset2 = RT.Apply.BuildSkeleton, RT.Apply.HardResetPlayer
+  local hard = 0
+  RT.Apply.BuildSkeleton = function() return nil end
+  RT.Apply.HardResetPlayer = function(p) hard = hard + 1; return realHardReset2(p) end
+  local realDt2 = dt
+  dt = 0.1
+  for _ = 1, 300 do Frame() end
+  check("no skeleton: no hard reset", hard == 0, hard)
+  check("no skeleton: never gave up", ply.IKGaveUpModel == nil, ply.IKGaveUpModel)
+  check("no skeleton: our offsets are off meanwhile", not ply.IKActive)
+  RT.Apply.BuildSkeleton, RT.Apply.HardResetPlayer = realBuild, realHardReset2
+  dt = realDt2
+  for _ = 1, 30 do Frame() end
+  check("no skeleton: ik back with the skeleton", ply.IKActive and ply.IKResultFrame == frame)
+end
 
 PIPELINE_FAILS = fails
 print("pipeline test fails:", fails)

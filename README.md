@@ -22,7 +22,7 @@
 ## What's New in 0.51
 
 Fixes found in a full review of the per-frame pipeline. "Verified" below means the offline tests
-(`tests/run.py`, fake engine), not confirmed in Garry's Mod yet.
+(`tests/run.py`, fake engine).
 
 - Bone layer composed rotations per euler component. With any other rotation on the same bone
   (another addon, a PAC bone part on a leg) the drawn foot ended up away from the solver's result
@@ -368,7 +368,8 @@ state desynced / model changed / something (PAC3, probably) touched bones
 | Command | What it does |
 | --- | --- |
 | `ik_foot_menu` | Open the settings menu (also `!ikfoot` / `/ikfoot` in chat) |
-| `ik_foot_hard_reset` | Remove all of the IK's bone changes and state, then start over |
+| `ik_foot_hard_reset` | Remove all of the IK's bone changes and state, forget the model's cached analysis (memory and disk), then start over |
+| `ik_foot_profile_model [lod\|all]` | Time the first look at your model (mesh read, scan, bind pose) without changing anything; shows your bodygroups and compares their mesh with the default one; with a lod or `all` the lower detail meshes are timed and compared too |
 | `ik_foot_diag` | Short report in the console: model, measurements, limits, recent events, likely causes |
 | `ik_foot_dump` | Full state to `garrysmod/data/ik_foot/dump_<date>.json` |
 | `ik_foot_capture [seconds] [detail]` | Record up to 60 s at 30 Hz to `data/ik_foot/capture_<date>.json` |
