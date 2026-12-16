@@ -4,6 +4,8 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- The debug overlay level is no longer sent to the server and every other client with the rest of the
+  config (`localOnly` in the config; sync protocol 3). New `tests/test_sync.lua` covers the round trip.
 - Licensed under the GNU GPL v3 (or later), see `LICENSE`.
 - An error in the per-frame IK now takes off whatever it had already applied and marks the player
   inactive (like "no skeleton" does). An error half way through applying left offsets on the bones, and a

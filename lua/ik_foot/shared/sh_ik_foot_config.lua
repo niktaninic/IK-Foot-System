@@ -14,7 +14,7 @@ IKFoot.Config = {
 	entries = {
 		{ key = "enabled",               cvar = "ik_foot",                        type = "bool",  default = true,  min = 0,   max = 1,   decimals = 0, desc = "Enable/Disable IK Foot" },
 		{ key = "lean_enabled",          cvar = "ik_foot_lean",                   type = "bool",  default = false, min = 0,   max = 1,   decimals = 0, desc = "Enable/Disable Body Lean" },
-		{ key = "debug",                 cvar = "ik_foot_debug",                  type = "float", default = 0,     min = 0,   max = 2,   decimals = 0, desc = "Debug overlay: 0 off, 1 basic, 2 detailed" },
+		{ key = "debug",                 cvar = "ik_foot_debug",                  type = "float", default = 0,     min = 0,   max = 2,   decimals = 0, desc = "Debug overlay: 0 off, 1 basic, 2 detailed", localOnly = true },
 		{ key = "ground_distance",       cvar = "ik_foot_ground_distance",        type = "float", default = 70,    min = 20,  max = 100, decimals = 0, desc = "Ground Trace Distance (ref)" },
 		{ key = "smoothing",             cvar = "ik_foot_smoothing",              type = "float", default = 17,    min = 1,   max = 50,  decimals = 0, desc = "Smoothing Factor" },
 		{ key = "leg_length",            cvar = "ik_foot_leg_length",             type = "float", default = 0,     min = 0,   max = 80,  decimals = 0, desc = "Leg Length Override (0 = auto)" },
@@ -75,8 +75,13 @@ local TEXT = {
 	dynamic_sole = { "Learn ankle height", "Learns how high the ankle sits on a planted foot, for each model." },
 }
 
+-- what goes over the network: everything that shapes YOUR character for the
+-- people who see it. localOnly entries (the debug overlay) are this client's
+-- business only: other players have no use for your overlay level
 IKFoot.Config.byKey = {}
+IKFoot.Config.synced = {}
 for _, entry in ipairs(IKFoot.Config.entries) do
+	if not entry.localOnly then IKFoot.Config.synced[#IKFoot.Config.synced + 1] = entry end
 	IKFoot.Config.byKey[entry.key] = entry
 	local text = TEXT[entry.key]
 	entry.label = text and text[1] or entry.desc
