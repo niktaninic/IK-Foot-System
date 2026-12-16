@@ -372,6 +372,28 @@ cvars.ik_foot_others = "1"
 Frame()
 Frame()
 check("others on: ik back on another player", ply.IKActive and ply.IKResultFrame == frame)
+
+-- lod: a far player is solved every 4th frame (dt covers the skipped ones,
+-- so the walk is no teleport and no pause), up close every frame again
+for _ = 1, 20 do Frame() end
+local teleportsBefore, gapsBefore = countEvents("teleport"), countEvents("resume_after_gap")
+local dropBefore = ply.IKResult.bodyDrop
+cvars.ik_foot_lod_distance = "1"
+local runs = 0
+for _ = 1, 40 do
+  Frame()
+  if ply.IKResultFrame == frame then runs = runs + 1 end
+end
+check("lod: far player solved every 4th frame", runs == 10, runs)
+check("lod: still active between updates", ply.IKActive)
+check("lod: the solver steps over all skipped frames", math.abs(ply.IKResult.debug.dt - 4 * dt) < 1e-9, ply.IKResult.debug.dt)
+check("lod: skipped frames are no teleport", countEvents("teleport") == teleportsBefore, countEvents("teleport") - teleportsBefore)
+check("lod: skipped frames are no pause", countEvents("resume_after_gap") == gapsBefore, countEvents("resume_after_gap") - gapsBefore)
+check("lod: body drop stays sane", math.abs(ply.IKResult.bodyDrop - dropBefore) < 3, ply.IKResult.bodyDrop - dropBefore)
+cvars.ik_foot_lod_distance = "0"
+Frame()
+Frame()
+check("lod off: every frame again", ply.IKResultFrame == frame)
 cvars.ik_foot_max_distance = "300"
 ply.pos.x = ply.pos.x + 400
 Frame()
@@ -429,5 +451,28 @@ local remote = RT.GetIKParam(other, "smoothing")
 check("another player's nan setting", remote == smoothing.default, remote)
 local far = setmetatable({ GetNWFloat = function() return 1e9 end }, { __index = ply })
 check("another player's out of range setting", RT.GetIKParam(far, "smoothing") == smoothing.max, RT.GetIKParam(far, "smoothing"))
+-- a solver that keeps throwing: the escalation has to reach the hard reset
+-- and the error has to reach the console without the debug overlay, once.
+-- at 10 fps: ResetPlayer wiped the fail counter, and below ~20 fps the reset
+-- cooldown ran out before the count could climb past it again, so it looped
+-- soft recover -> reset forever. above 20 fps the count kept growing during
+-- the cooldown, which is why nobody noticed
+cvars.ik_foot_debug = "0"
+local realDt = dt
+dt = 0.1
+local realCalculate, realHardReset, realErrorNoHalt = RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt
+local hardResets, printed = 0, 0
+RT.Controller.Calculate = function() error("solver exploded") end
+RT.Apply.HardResetPlayer = function(p) hardResets = hardResets + 1; return realHardReset(p) end
+ErrorNoHalt = function(msg) if msg:find("solver exploded", 1, true) then printed = printed + 1 end end
+for _ = 1, 60 do Frame() end
+check("repeated errors reach the hard reset", hardResets > 0, hardResets)
+check("the error is printed without debug, and only once", printed == 1, printed)
+RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt = realCalculate, realHardReset, realErrorNoHalt
+dt = realDt
+cvars.ik_foot_debug = DEBUG_LEVEL or "0"
+for _ = 1, 30 do Frame() end
+check("ik back after the errors stop", ply.IKActive and ply.IKResultFrame == frame)
+
 PIPELINE_FAILS = fails
 print("pipeline test fails:", fails)

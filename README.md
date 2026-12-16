@@ -99,8 +99,10 @@ Fixes found in a full review of the per-frame pipeline. "Verified" below means t
   explanation; hover for the default and the console name. A blue bar marks changed values, the
   arrow button next to them restores the default.
 - **Search** above the pages finds settings by name, explanation or console name.
-- **Performance** - client-only: `ik_foot_others 0/1` (IK on other players) and
-  `ik_foot_max_distance` (how far away other players still get it, default 3000).
+- **Performance** - client-only: `ik_foot_others 0/1` (IK on other players),
+  `ik_foot_max_distance` (how far away other players still get it, default 3000) and
+  `ik_foot_lod_distance` (beyond it other players are solved every 2nd frame, every 3rd at twice the
+  distance, at most every 4th; default 1000, 0 = always every frame).
 - **Presets** - save, load and delete your own setups (`data/ik_foot_presets.txt`, same format as before).
 - **Diagnostics** - live status, the overlay, buttons for the report, dump and recordings.
 
@@ -357,6 +359,7 @@ state desynced / model changed / something (PAC3, probably) touched bones
 | --- | --- | --- | --- |
 | `ik_foot_others` | 1 | 0-1 | IK on other players |
 | `ik_foot_max_distance` | 3000 | 300-10000 | Other players further away than this get no IK |
+| `ik_foot_lod_distance` | 1000 | 0-5000 | Other players further away are solved every 2nd frame (3rd at 2x, 4th at 3x, never more than 0.1 s apart); 0 = every frame |
 | `ik_foot_diag_history` | 1 | 0-1 | Keep a cheap rolling history for reports |
 | `ik_foot_diag_print` | 1 | 0-1 | Print event lines while the overlay or a recording is on |
 
