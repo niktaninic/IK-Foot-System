@@ -508,5 +508,25 @@ commands["ik_foot_hard_reset"]()
 for _ = 1, 30 do Frame() end
 check("ik back after ik_foot_hard_reset", ply.IKActive and ply.IKResultFrame == frame)
 
+-- no skeleton for a long while (model loading, a sit addon moving the player
+-- away from its bones): not an error. no hard reset (it zeroes other addons'
+-- bones), no giving up, the ik simply comes back with the skeleton
+do
+  local realBuild, realHardReset2 = RT.Apply.BuildSkeleton, RT.Apply.HardResetPlayer
+  local hard = 0
+  RT.Apply.BuildSkeleton = function() return nil end
+  RT.Apply.HardResetPlayer = function(p) hard = hard + 1; return realHardReset2(p) end
+  local realDt2 = dt
+  dt = 0.1
+  for _ = 1, 300 do Frame() end
+  check("no skeleton: no hard reset", hard == 0, hard)
+  check("no skeleton: never gave up", ply.IKGaveUpModel == nil, ply.IKGaveUpModel)
+  check("no skeleton: our offsets are off meanwhile", not ply.IKActive)
+  RT.Apply.BuildSkeleton, RT.Apply.HardResetPlayer = realBuild, realHardReset2
+  dt = realDt2
+  for _ = 1, 30 do Frame() end
+  check("no skeleton: ik back with the skeleton", ply.IKActive and ply.IKResultFrame == frame)
+end
+
 PIPELINE_FAILS = fails
 print("pipeline test fails:", fails)

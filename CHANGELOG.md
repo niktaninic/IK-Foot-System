@@ -4,6 +4,16 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- "No skeleton" (model still loading, a sit addon moving the player away from its bones) no longer climbs
+  to hard resets: it used to zero other addons' bone manipulations every couple of seconds, and with the
+  new give-up it would have switched the IK off for good. It now stops at the harmless reset and comes back
+  with the skeleton (test: 30 s without a skeleton, 0 hard resets, IK back afterwards).
+- A player leaving the IK (disabled, out of range) no longer carries LOD-skipped frames into its next run.
+- The debug overlay of LOD players no longer flickers on skipped frames.
+- The menu says "Stopped after repeated errors" when the IK gave up on your model, instead of "not drawn
+  (first person?)". `ik_foot_profile_model` is in the About page's command list.
+- Ground height queries for stair placement and the drop-off walk use a light trace (`Ground.TraceZ`)
+  instead of a full sample with its table and vectors (up to ~20 in a row per placement).
 - Model analysis is kept on disk (`data/ik_foot/models/*.json`, a few KB per model), keyed by the model
   path, the `.mdl` file size and the bone count. A model seen once is not read again next session or after
   a map change; a changed model, another skeleton or a broken file mean a fresh analysis. A model on disk

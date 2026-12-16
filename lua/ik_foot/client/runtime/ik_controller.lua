@@ -96,8 +96,7 @@ end
 -- =====================================================================
 
 local function GroundZ(c, x, y)
-	local s = RT.Ground.TraceSample(Vector(x, y, c.traceStartZ), c.groundDist, c.sole, c.maxSurfaceSpeed, false)
-	return s.hit and s.hitPos.z or nil
+	return RT.Ground.TraceZ(x, y, c.traceStartZ, c.groundDist, c.sole)
 end
 
 -- ground height under a stepper placement and whether heel, centre and toe

@@ -284,6 +284,11 @@ local function IKStatus()
 	local cv = GetConVar("ik_foot")
 	if cv and not cv:GetBool() then return "off", "Turned off" end
 	if not ply:Alive() then return "warn", "Paused while dead" end
+	-- the ik gave up on this model after repeated errors (see the console):
+	-- without this the menu said "not drawn (first person?)", a wild goose chase
+	if ply.IKGaveUpModel and ply.IKGaveUpModel == ply:GetModel() then
+		return "bad", "Stopped after repeated errors - Reset character to retry"
+	end
 	local bones = ply.IKBones
 	if bones and not bones.valid then return "bad", "This model has no usable leg bones" end
 	if RT.CanManipulateBones and not RT.CanManipulateBones(ply) then return "warn", "Paused (vehicle, noclip or ladder)" end
@@ -873,6 +878,7 @@ function Build.about(scroll)
 		"ik_foot_dump - save everything to data/ik_foot/",
 		"ik_foot_capture 10 [detail] - record 10 seconds, ik_foot_capture_stop ends early",
 		"ik_foot_hard_reset - forget your model and start fresh",
+		"ik_foot_profile_model [lod|all] - time the first look at your model",
 	}) do
 		TextLine(cmds, line, "IKFoot.Mono", C.text, 22)
 	end

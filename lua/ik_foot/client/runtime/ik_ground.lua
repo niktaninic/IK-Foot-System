@@ -118,6 +118,20 @@ function Ground.TraceSample(startPos, groundDist, soleOffset, maxSurfaceSpeed, u
 	}
 end
 
+-- only the ground height at (x, y), same rules as TraceSample (walkable,
+-- not started in solid, sole offset). the stepper's placement search and the
+-- drop-off walk ask this up to ~20 times in a row and only want the number;
+-- TraceSample built a table and 3-4 vectors for each of them
+function Ground.TraceZ(x, y, startZ, groundDist, soleOffset)
+	traceStart.x, traceStart.y, traceStart.z = x, y, startZ
+	local tr = TraceDown(traceStart, groundDist, false)
+	if tr.Hit and not tr.StartSolid and IsWalkable(tr.HitNormal) then
+		local z = tr.HitPos.z + soleOffset
+		if z == z and z > -math.huge and z < math.huge then return z end
+	end
+	return nil
+end
+
 -- 5 traces per foot (was 9 hull traces with lua filters). center uses a small
 -- hull so it doesnt slip through thin gaps, the rest are lines
 function Ground.SampleFoot(footPos, forward, traceStartZ, groundDist, isLeft, scale, soleOffset, maxSurfaceSpeed)
