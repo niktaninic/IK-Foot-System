@@ -223,7 +223,7 @@ dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
 for _, e in ipairs(IKFoot.Config.entries) do
   cvars[e.cvar] = tostring(e.type == "bool" and (e.default and 1 or 0) or e.default)
 end
-cvars.ik_foot_others, cvars.ik_foot_max_distance = "1", "3000"
+cvars.ik_foot_others, cvars.ik_foot_max_distance, cvars.ik_foot_lod_distance = "1", "3000", "1000"
 cvars.ik_foot_diag_history, cvars.ik_foot_diag_print = "1", "1"
 
 local ply = {

@@ -4,6 +4,19 @@ if not IKFoot or not IKFoot.Runtime then return end
 local RT = IKFoot.Runtime
 local RESET_COOLDOWN = 0.5
 
+-- lod for other players: up to this distance every frame, then every 2nd,
+-- 3rd, 4th frame per further step of the same size. never longer than
+-- LOD_MAX_INTERVAL between updates, so at low fps nobody turns into a
+-- slideshow (and the controller's pause detection, 0.25 s, never kicks in)
+local LOD_MAX_STRIDE = 4
+local LOD_MAX_INTERVAL = 0.1
+
+local function LodStride(distSqr)
+	local lodDist = RT.ClientCVars.lod_distance and RT.ClientCVars.lod_distance:GetFloat() or 0
+	if lodDist <= 0 then return 1 end
+	return math.Clamp(math.floor(math.sqrt(distSqr) / lodDist) + 1, 1, LOD_MAX_STRIDE)
+end
+
 local function Deactivate(ply, bones)
 	-- only reset on the active -> inactive transition instead of every frame
 	if ply.IKActive then
@@ -95,13 +108,16 @@ local function ProcessPlayer(ply)
 
 	-- other players: skipped entirely (not even their bone set is built) when
 	-- this client turned that off or they are too far away to see the feet
+	local lodStride = 1
 	if ply ~= LocalPlayer() then
 		local cv = RT.ClientCVars
 		local maxDist = cv.max_distance:GetFloat()
-		if not cv.others:GetBool() or ply:GetPos():DistToSqr(EyePos()) > maxDist * maxDist then
+		local distSqr = ply:GetPos():DistToSqr(EyePos())
+		if not cv.others:GetBool() or distSqr > maxDist * maxDist then
 			Deactivate(ply)
 			return
 		end
+		lodStride = LodStride(distSqr)
 	end
 
 	local bones = RT.GetIKBones(ply)
@@ -110,6 +126,18 @@ local function ProcessPlayer(ply)
 	if not params.enabled or not bones.valid or not RT.CanManipulateBones(ply) then
 		Deactivate(ply, bones)
 		return
+	end
+
+	-- lod: a far player keeps last frame's offsets on its bones (they stay on
+	-- the entity until we change them, on top of the new animation) and skips
+	-- the whole read-solve-apply, both bone setups included. nobody counts
+	-- toes at 40 metres
+	if lodStride > 1 and ply.IKActive then
+		local skipped = ply.IKLodSkipped or 0
+		if skipped + 1 < lodStride and RealTime() - (ply.IKLodLastRun or 0) < LOD_MAX_INTERVAL then
+			ply.IKLodSkipped = skipped + 1
+			return
+		end
 	end
 
 	-- detect model swap and announce the auto configuration
@@ -140,6 +168,8 @@ local function ProcessPlayer(ply)
 	ply:SetupBones()
 
 	local ok, errOrResult = pcall(RunIK, ply, bones, params)
+	-- Calculate has read it by now: the frames it has to cover in one go
+	ply.IKLodSkipped = 0
 
 	-- the bones were set up without our manipulations; force the draw that
 	-- follows this hook to set them up again so the ik shows up THIS frame
@@ -161,6 +191,7 @@ local function ProcessPlayer(ply)
 
 	ply.IKActive = true
 	ply.IKFailCount = 0
+	ply.IKLodLastRun = RealTime()
 	ply.IKResult = errOrResult
 	ply.IKResultFrame = FrameNumber()
 	if RT.Diag then RT.Diag.OnResult(ply, errOrResult) end

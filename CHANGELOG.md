@@ -4,6 +4,10 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Distance LOD for other players (`ik_foot_lod_distance`, default 1000, in the Performance page). Beyond it
+  a player is solved every 2nd frame, every 3rd at twice the distance, at most every 4th and never more
+  than 0.1 s apart. Skipped frames keep the last offsets on the bones and skip both bone setups; the
+  next update steps the springs over the whole gap. Your own character is always every frame.
 - Errors in the per-frame IK used to print only with `ik_foot_debug` on, so for everyone else the feet
   just stopped working without a word. Every new error message now prints once (repeats quiet for a
   minute, every 5 s with debug on), with a hint to `ik_foot_dump`.

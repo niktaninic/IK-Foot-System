@@ -30,6 +30,8 @@ RT.ClientCVars.others = CreateClientConVar("ik_foot_others", "1", true, false,
 	"Run the foot IK on other players too (0 = only your own character)", 0, 1)
 RT.ClientCVars.max_distance = CreateClientConVar("ik_foot_max_distance", "3000", true, false,
 	"Other players further away than this keep their plain animation", 300, 10000)
+RT.ClientCVars.lod_distance = CreateClientConVar("ik_foot_lod_distance", "1000", true, false,
+	"Other players further away than this get the IK every 2nd frame, every 3rd at twice the distance... (0 = always every frame)", 0, 5000)
 
 -- one-time migration. older versions stored model-specific values in cvars
 -- (leg length, double-scaled drops etc) that mean something else now

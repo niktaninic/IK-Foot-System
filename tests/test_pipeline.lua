@@ -372,6 +372,28 @@ cvars.ik_foot_others = "1"
 Frame()
 Frame()
 check("others on: ik back on another player", ply.IKActive and ply.IKResultFrame == frame)
+
+-- lod: a far player is solved every 4th frame (dt covers the skipped ones,
+-- so the walk is no teleport and no pause), up close every frame again
+for _ = 1, 20 do Frame() end
+local teleportsBefore, gapsBefore = countEvents("teleport"), countEvents("resume_after_gap")
+local dropBefore = ply.IKResult.bodyDrop
+cvars.ik_foot_lod_distance = "1"
+local runs = 0
+for _ = 1, 40 do
+  Frame()
+  if ply.IKResultFrame == frame then runs = runs + 1 end
+end
+check("lod: far player solved every 4th frame", runs == 10, runs)
+check("lod: still active between updates", ply.IKActive)
+check("lod: the solver steps over all skipped frames", math.abs(ply.IKResult.debug.dt - 4 * dt) < 1e-9, ply.IKResult.debug.dt)
+check("lod: skipped frames are no teleport", countEvents("teleport") == teleportsBefore, countEvents("teleport") - teleportsBefore)
+check("lod: skipped frames are no pause", countEvents("resume_after_gap") == gapsBefore, countEvents("resume_after_gap") - gapsBefore)
+check("lod: body drop stays sane", math.abs(ply.IKResult.bodyDrop - dropBefore) < 3, ply.IKResult.bodyDrop - dropBefore)
+cvars.ik_foot_lod_distance = "0"
+Frame()
+Frame()
+check("lod off: every frame again", ply.IKResultFrame == frame)
 cvars.ik_foot_max_distance = "300"
 ply.pos.x = ply.pos.x + 400
 Frame()

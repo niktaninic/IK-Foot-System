@@ -166,7 +166,12 @@ local function BeginFrame(c)
 	-- every integrator below is stable for large steps, so only guard against
 	-- 0 and hitches. the old 1/20 cap made feet and springs run in slow motion
 	-- below 20 fps
-	local dt = math.Clamp(FrameTime(), 1 / 1000, 0.1)
+	-- frames: 1, or more when the lod skipped frames for this player. the
+	-- springs and the teleport test must see the whole time since the last
+	-- update, or a far player would walk in slow motion and every update
+	-- would look like a teleport
+	local frames = 1 + math.max(ply.IKLodSkipped or 0, 0)
+	local dt = math.Clamp(FrameTime() * frames, 1 / 1000, 0.1)
 	local now = RealTime()
 	c.dt, c.now = dt, now
 
@@ -176,7 +181,7 @@ local function BeginFrame(c)
 	-- the gap, or reads the whole walk as one stair pop. start fresh instead
 	-- and keep the calibration
 	local frameNo = FrameNumber()
-	if state.lastFrame and frameNo - state.lastFrame > 1 and now - (state.lastTime or now) > RESUME_GAP then
+	if state.lastFrame and frameNo - state.lastFrame > frames and now - (state.lastTime or now) > RESUME_GAP then
 		Event(c, nil, "resume_after_gap", { frames = frameNo - state.lastFrame, seconds = now - state.lastTime })
 		State.SoftRecover(ply)
 		state = State.Get(ply)
@@ -203,7 +208,7 @@ local function BeginFrame(c)
 
 	-- the teleport test needs the real frame time: after a hitch (loading, alt
 	-- tab) the capped dt would make normal movement look like a teleport
-	local frameDt = math.max(FrameTime(), 1 / 1000)
+	local frameDt = math.max(FrameTime(), 1 / 1000) * frames
 	local prevOrigin = state.body.lastOrigin
 	-- vertical motion of the origin relative to the ground it stands on
 	-- (walking up a slope, a stair pop; not a lift carrying the player)
