@@ -190,3 +190,5 @@ Fixes found in a full review of the per-frame pipeline. "Verified" below means t
 - Single loader `lua/autorun/ik_foot.lua` (the generic `lua/autorun/init.lua` could be overridden by any other addon).
 - Remote players no longer read 0 for every param before the server has networked them.
 - Client re-sends its config periodically so a rate-limited update can't leave the server out of sync.
+- Removed cvars: `ik_foot_high_foot_bend_boost` (compensated the old wrong knee formula),
+  `ik_foot_stair_sequence_window`, `ik_foot_stair_release_multiplier`, `ik_foot_stair_adaptive_maxstep`.

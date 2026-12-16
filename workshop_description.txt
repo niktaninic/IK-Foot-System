@@ -11,9 +11,9 @@ IK Foot System fixes that with real-time inverse kinematics: every foot is place
 [*][b]Smooth body on stairs[/b] - no more popping up a whole step at once; the body follows the staircase and crouches only as much as the feet need.
 [*][b]Slopes, curbs and props[/b] - planted feet stay put, turn to lie flat on the surface and don't slide around.
 [*][b]Exact leg IK[/b] - a proper two-bone solver, the foot lands exactly where it should.
-[*][b]Works with your model[/b] - leg bones found automatically (also on non-ValveBiped rigs), every model measured once, shoes and skirts on odd bones follow the feet, hair and helper bones are never touched.
+[*][b]Works with your model[/b] - leg bones found automatically (also on non-ValveBiped rigs), every model measured once, shoes and skirts on odd bones follow the feet (also when they come with an outfit / bodygroup), hair and helper bones are never touched. Each model is measured once and remembered between sessions.
 [*][b]PAC3 compatible[/b] - works on top of PAC parts and other bone-changing addons.
-[*][b]Everyone gets it[/b] - other players get IK with their own settings. Limit it by distance or turn it off for performance.
+[*][b]Everyone gets it[/b] - other players get IK with their own settings. Far away players are updated less often, and you can limit it by distance or turn it off for performance.
 [*][b]Edge cases handled[/b] - ledges aren't mistaken for stairs, invisible stair clips are ignored, teleports and respawns reset cleanly.
 [/list]
 
@@ -64,7 +64,7 @@ All settings and their console names are listed on GitHub (link below).
 
 [h2]Source code[/h2]
 [url=https://github.com/niktaninic/IK-Foot-System]github.com/niktaninic/IK-Foot-System[/url]
-Full changelog, every setting and offline tests are there. Fork it, improve it, send a pull request.
+Full changelog, every setting and offline tests are there. Licensed under the GPL-3.0: fork it, improve it, send a pull request.
 
 [h2]Credits[/h2]
 Created by [b]nikt_ani_nic[/b]
