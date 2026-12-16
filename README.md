@@ -120,6 +120,7 @@ Values marked *(ref)* are in reference-skeleton units (45 unit leg) and scale wi
 | `ik_foot_menu` | Open the settings menu (also `!ikfoot` / `/ikfoot` in chat) |
 | `ik_foot_hard_reset` | Remove all of the IK's bone changes and state, forget the model's cached analysis (memory and disk), then start over |
 | `ik_foot_profile_model [lod\|all]` | Time the first look at your model (mesh read, scan, bind pose) without changing anything; shows your bodygroups and compares their mesh with the default one; with a lod or `all` the lower detail meshes are timed and compared too |
+| `ik_foot_perf [seconds]` | Time the IK on every player for a few seconds (default 10) and print where the time goes: offsets, bone setup, solve, apply, LOD skips, the most expensive players |
 | `ik_foot_diag` | Short report in the console: model, measurements, limits, recent events, likely causes |
 | `ik_foot_dump` | Full state to `garrysmod/data/ik_foot/dump_<date>.json` |
 | `ik_foot_capture [seconds] [detail]` | Record up to 60 s at 30 Hz to `data/ik_foot/capture_<date>.json` |
@@ -194,6 +195,7 @@ lua/ik_foot/client/runtime/
   ik_solver.lua            analytical two-bone leg IK
   ik_apply.lua             writes the result to the bones
   ik_diag.lua              overlay, events, history, report, dump, capture
+  ik_perf.lua              ik_foot_perf: per-stage timing on a live server
 ```
 
 The runtime can be tested without the game: `pip install lupa`, then `python3 tests/run.py`.

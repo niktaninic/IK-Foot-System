@@ -2,6 +2,7 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Perf = RT.Perf -- ik_foot_perf: Perf.on is false unless a measurement runs
 local RESET_COOLDOWN = 0.5
 
 -- lod for other players: up to this distance every frame, then every 2nd,
@@ -120,11 +121,17 @@ end
 -- read the pose, solve, apply. a plain function for pcall: an inline closure
 -- was a new garbage object per player per frame
 local function RunIK(ply, bones, params)
+	local t0 = Perf.on and Perf.Now()
 	local skeleton = RT.Apply.BuildSkeleton(ply, bones)
 	if not skeleton then return nil end
 	local result = RT.Controller.Calculate(ply, skeleton, bones, params)
 	if not result then return nil end
+	local t1 = Perf.on and Perf.Now()
 	RT.Apply.ApplyResult(ply, bones, result)
+	if t0 and Perf.on then
+		Perf.Add("solve", t1 - t0)
+		Perf.Add("apply", Perf.Now() - t1)
+	end
 	return result
 end
 
@@ -182,6 +189,7 @@ local function ProcessPlayer(ply)
 		local skipped = ply.IKLodSkipped or 0
 		if skipped + 1 < lodStride and RealTime() - (ply.IKLodLastRun or 0) < LOD_MAX_INTERVAL then
 			ply.IKLodSkipped = skipped + 1
+			if Perf.on then Perf.LodSkip() end
 			return
 		end
 	end
@@ -209,9 +217,16 @@ local function ProcessPlayer(ply)
 	-- cl_ik_foot_context.lua looked like (ik computed on top of itself,
 	-- jittering feet). if a full server shows up in the profiler, the honest
 	-- fix is a distance lod for other players, not skipping this
+	local t0 = Perf.on and Perf.Now()
 	RT.Apply.StripIKFromBones(ply, bones)
+	local t1 = Perf.on and Perf.Now()
 	if ply.InvalidateBoneCache then ply:InvalidateBoneCache() end
 	ply:SetupBones()
+	if t0 and Perf.on then
+		Perf.Add("strip", t1 - t0)
+		Perf.Add("setup", Perf.Now() - t1)
+		Perf.Run()
+	end
 
 	local ok, errOrResult = pcall(RunIK, ply, bones, params)
 	-- Calculate has read it by now: the frames it has to cover in one go
@@ -261,7 +276,14 @@ hook.Add("PrePlayerDraw", "IKFoot_PrePlayerDraw", function(ply)
 	local frame = FrameNumber()
 	if ply.IKLastFrame == frame then return end
 	ply.IKLastFrame = frame
+	if not Perf.on then
+		ProcessPlayer(ply)
+		return
+	end
+	local t0 = Perf.Now()
+	local solvedBefore = ply.IKResultFrame
 	ProcessPlayer(ply)
+	if Perf.on then Perf.PlayerDone(ply, frame, Perf.Now() - t0, ply.IKResultFrame == frame and solvedBefore ~= frame) end
 end)
 
 -- after the draw the bone cache holds what the engine actually rendered:

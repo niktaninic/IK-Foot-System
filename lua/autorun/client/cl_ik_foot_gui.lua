@@ -879,6 +879,7 @@ function Build.about(scroll)
 		"ik_foot_capture 10 [detail] - record 10 seconds, ik_foot_capture_stop ends early",
 		"ik_foot_hard_reset - forget your model and start fresh",
 		"ik_foot_profile_model [lod|all] - time the first look at your model",
+		"ik_foot_perf 10 - time the ik on every player for 10 seconds",
 	}) do
 		TextLine(cmds, line, "IKFoot.Mono", C.text, 22)
 	end

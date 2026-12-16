@@ -4,6 +4,10 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- `ik_foot_perf [seconds]`: times the IK on every player per stage (removing offsets, our bone setup,
+  reading the pose and solving, applying), counts solves and LOD skips, worst frame, most expensive players.
+  Off it costs one flag check per stage. The draw's own bone setup is the engine's and is reported as about
+  the same as ours.
 - The debug overlay level is no longer sent to the server and every other client with the rest of the
   config (`localOnly` in the config; sync protocol 3). New `tests/test_sync.lua` covers the round trip.
 - Licensed under the GNU GPL v3 (or later), see `LICENSE`.
