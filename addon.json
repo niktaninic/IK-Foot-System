@@ -8,6 +8,10 @@
     "ignore": [
         "README.md",
         ".addon.json.swp",
-        "tests/*"
+        "tests/*",
+        "CHANGELOG.md",
+        "workshop_description.txt",
+        "LICENSE",
+        ".github/*"
     ]
 }

@@ -224,6 +224,12 @@ local function ProcessPlayer(ply)
 	if not ok then
 		ReportError(ply, errOrResult)
 		if RT.Diag then RT.Diag.Event(ply, "process_error", nil, { error = tostring(errOrResult), fails = (ply.IKFailCount or 0) + 1 }) end
+		-- same as "no skeleton" below: no offsets on the bones, so say so, or a
+		-- lod player would "keep" offsets that are not there. the error may
+		-- have come half way through ApplyResult with some bones already set:
+		-- those come off first, a flag of nil must mean nothing is left
+		pcall(RT.Apply.StripIKFromBones, ply, bones)
+		ply.IKActive = nil
 		HandleFailure(ply, bones, 5, true)
 		return
 	end

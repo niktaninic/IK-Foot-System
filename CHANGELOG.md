@@ -4,6 +4,15 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- An error in the per-frame IK now takes off whatever it had already applied and marks the player
+  inactive (like "no skeleton" does). An error half way through applying left offsets on the bones, and a
+  far player could be skipped by the LOD for a few frames "keeping" offsets that were not there.
+- `cl_ik_foot_context.lua` (1300 lines) split by job: `cl_ik_foot_context.lua` (cvars, params),
+  `ik_blend.lua` (bone blend layer), `ik_profile.lua` (model analysis, disk cache), `ik_bones.lua` (bone
+  detection, bone sets, resets). Same code, the test output is identical before and after.
+- `addon.json` ignores `CHANGELOG.md`, `workshop_description.txt`, `LICENSE` and `.github/` (gmad only packs
+  whitelisted files).
+- GitHub Actions runs the offline tests on every push and pull request.
 - Bodygroups: the model analysis read the mesh with every bodygroup on its first option, so shoes or
   boots that live in a bodygroup (outfit choices) were never found as foot followers and stayed behind
   when the IK moved the feet. The player's own bodygroups are analysed now, cached per model and outfit
