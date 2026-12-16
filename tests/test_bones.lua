@@ -7,6 +7,10 @@ concommand = { Add = function() end }
 function FrameNumber() return 1 end
 function IsValid(e) return e ~= nil end
 function LocalPlayer() return nil end
+-- every read moves the clock a second: the one-new-model-per-0.3 s throttle
+-- for other players never gets in the way here, except where tested below
+CLOCK = 0
+function RealTime() if not CLOCK_FROZEN then CLOCK = CLOCK + 1 end return CLOCK end
 function Color() return {} end
 MOVETYPE_NOCLIP, MOVETYPE_LADDER = 8, 9
 dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
@@ -37,7 +41,8 @@ local function makeModel(def)
   local byName = {}
   for i, n in pairs(names) do byName[n] = i end
   local ply = {}
-  function ply:GetModel() return "models/test/" .. modelId .. ".mdl" end
+  local myModel = "models/test/" .. modelId .. ".mdl" -- per player, not the latest one
+  function ply:GetModel() return myModel end
   function ply:GetBoneCount() return #def.bones end
   function ply:GetBoneName(i) return names[i] end
   function ply:GetBoneParent(i) return parents[i] end
@@ -247,6 +252,27 @@ do
   check("expected rest from bind pose", math.abs((RT.GetExpectedRestHeight(b2.profile, 2) or 0) - 7.2) < 1e-6, RT.GetExpectedRestHeight(b2.profile, 2))
   ClientsideModel = nil
   print("bind pose reader: removed after error", made[1].removed, "after success", made[2].removed)
+end
+
+-- first sight of new models on other players: one analysis per 0.3 s, the
+-- rest wait their turn (plain animation, no set kept). your own never waits
+do
+  CLOCK = CLOCK + 1 -- well past the last analysis of the tests above
+  CLOCK_FROZEN = true
+  local p1 = makeModel({ bones = legs(), mesh = feetMesh() })
+  local b1 = RT.GetIKBones(p1)
+  local p2 = makeModel({ bones = legs(), mesh = feetMesh() })
+  local b2 = RT.GetIKBones(p2)
+  check("throttle: first new model analysed", b1.valid)
+  check("throttle: second new model waits", b2.pending and not b2.valid and p2.IKBones == nil)
+  local me = makeModel({ bones = legs(), mesh = feetMesh() })
+  local realLocal = LocalPlayer
+  LocalPlayer = function() return me end
+  check("throttle: own character never waits", RT.GetIKBones(me).valid)
+  LocalPlayer = realLocal
+  CLOCK = CLOCK + 0.31
+  check("throttle: its turn comes", RT.GetIKBones(p2).valid)
+  CLOCK_FROZEN = false
 end
 
 BONES_FAILS = fails

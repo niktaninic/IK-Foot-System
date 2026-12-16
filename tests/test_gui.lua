@@ -425,6 +425,31 @@ if presetsNav then
   end
 end
 
+-- the performance page's own settings: saved in a preset, and "reset all"
+-- really resets all (they used to survive both)
+cvars.ik_foot_lod_distance, cvars.ik_foot_others = "2500", "0"
+if presetsNav then
+  presetsNav:DoClick()
+  local name, reset
+  for _, p in ipairs(ALL) do
+    if not p.removed and p.class == "DTextEntry" and p.placeholder == "Preset name..." then name = p end
+    if not p.removed and p.class == "DButton" and rawget(p, "DoClick") then reset = p end -- the last button: "reset all"
+  end
+  if name then
+    name:SetValue("perf")
+    name.OnEnter(name)
+    local saved = JSON[STORE["ik_foot_presets.txt"]]
+    check("preset holds the lod distance", saved and saved.perf and saved.perf.ik_foot_lod_distance == 2500, saved and saved.perf and saved.perf.ik_foot_lod_distance)
+  end
+  check("reset all button", reset)
+  if reset then
+    reset:DoClick()
+    check("reset all resets the lod distance", tonumber(cvars.ik_foot_lod_distance) == 1000, cvars.ik_foot_lod_distance)
+    check("reset all resets others", tonumber(cvars.ik_foot_others) == 1, cvars.ik_foot_others)
+    check("reset all still resets the config", tonumber(cvars.ik_foot_smoothing) == 17, cvars.ik_foot_smoothing)
+  end
+end
+
 -- a page that fails to build shows the error instead of staying blank
 FAIL_CVAR = "ik_foot_max_distance"
 ok, err = pcall(navs[7].DoClick, navs[7])

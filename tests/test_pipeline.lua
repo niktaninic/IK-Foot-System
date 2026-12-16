@@ -468,11 +468,30 @@ ErrorNoHalt = function(msg) if msg:find("solver exploded", 1, true) then printed
 for _ = 1, 60 do Frame() end
 check("repeated errors reach the hard reset", hardResets > 0, hardResets)
 check("the error is printed without debug, and only once", printed == 1, printed)
+
+-- and it does not go round forever: 30 s of a broken model at 10 fps used
+-- to be 9 hard resets (each one wiping other addons' bones). now at most 3,
+-- then the ik is off for that model
+local realMsgC, gaveUp = MsgC, 0
+MsgC = function(...) for _, v in ipairs({...}) do if type(v) == "string" and v:find("gave up", 1, true) then gaveUp = gaveUp + 1 end end end
+for _ = 1, 240 do Frame() end
+check("at most 3 hard resets for a broken model", hardResets <= 3, hardResets)
+check("gave up once and said so", gaveUp == 1, gaveUp)
+check("gave up: ik off", not ply.IKActive)
+check("gave up: no ik offsets left", not WITH_PAC and (function()
+  local a = ply.manipAng[IDX[VB .. "R_Thigh"]] or Angle()
+  return math.abs(a.p) + math.abs(a.y) + math.abs(a.r) < 0.01
+end)() or WITH_PAC)
+MsgC = realMsgC
 RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt = realCalculate, realHardReset, realErrorNoHalt
 dt = realDt
 cvars.ik_foot_debug = DEBUG_LEVEL or "0"
 for _ = 1, 30 do Frame() end
-check("ik back after the errors stop", ply.IKActive and ply.IKResultFrame == frame)
+check("gave up: stays off for the same model", not ply.IKActive)
+-- the manual reset is the second chance
+commands["ik_foot_hard_reset"]()
+for _ = 1, 30 do Frame() end
+check("ik back after ik_foot_hard_reset", ply.IKActive and ply.IKResultFrame == frame)
 
 PIPELINE_FAILS = fails
 print("pipeline test fails:", fails)

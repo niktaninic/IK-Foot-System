@@ -215,8 +215,21 @@ end
 
 local PRESETS = {}
 
+-- every setting the menu shows: the synced config AND this client's own
+-- preferences (performance, diagnostics). "reset all" and the presets used to
+-- walk only the config, so the lod / distance / others sliders quietly
+-- survived a full reset and never made it into a preset
+local ALL_SPECS = {}
+for _, entry in ipairs(ENTRIES) do ALL_SPECS[#ALL_SPECS + 1] = entry end
+do
+	local keys = {}
+	for key in pairs(CLIENT_SPECS) do keys[#keys + 1] = key end
+	table.sort(keys) -- pairs order is random, a reset should not be
+	for _, key in ipairs(keys) do ALL_SPECS[#ALL_SPECS + 1] = CLIENT_SPECS[key] end
+end
+
 local OWN_CVARS = {}
-for _, entry in ipairs(ENTRIES) do OWN_CVARS[entry.cvar] = entry end
+for _, spec in ipairs(ALL_SPECS) do OWN_CVARS[spec.cvar] = spec end
 
 local function LoadPresets()
 	local json = file.Exists(PRESET_FILE, "DATA") and file.Read(PRESET_FILE, "DATA")
@@ -230,9 +243,9 @@ end
 
 local function CurrentSettings()
 	local settings = {}
-	for _, entry in ipairs(ENTRIES) do
-		local value = CvarValue(entry)
-		if value ~= nil then settings[entry.cvar] = value end
+	for _, spec in ipairs(ALL_SPECS) do
+		local value = CvarValue(spec)
+		if value ~= nil then settings[spec.cvar] = value end
 	end
 	return settings
 end
@@ -787,7 +800,7 @@ function Build.presets(scroll)
 	local reset = Card(scroll, "Start over", nil)
 	ButtonGrid(reset, 2, {
 		{ "Reset all settings to defaults", C.line, function()
-			for _, entry in ipairs(ENTRIES) do SetValue(entry, DefaultValue(entry)) end
+			for _, spec in ipairs(ALL_SPECS) do SetValue(spec, DefaultValue(spec)) end
 			Notify("All settings back to their defaults")
 		end, "icon16/arrow_undo.png" },
 	})

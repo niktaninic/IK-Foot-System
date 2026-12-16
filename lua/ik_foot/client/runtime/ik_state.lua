@@ -496,11 +496,18 @@ local function PickTreadsPerStep(stepper, data, depth, maxTreads, maxCadence)
 end
 
 -- off the stairs (or too fast for them): keep the last positions while the
--- blend runs out, then forget the feet
+-- blend runs out, then forget the feet ONCE. it used to build two fresh
+-- stepper feet (with their history tables) on every frame of every player
+-- walking on flat ground, i.e. always, just to throw them away next frame
+local NO_FEET = {} -- read only: the controller only looks inside
 local function BlendOutFeet(stepper)
 	if stepper.blend <= 0 then
-		stepper.feet.left = NewStepperFoot()
-		stepper.feet.right = NewStepperFoot()
+		if not stepper.feetCleared then
+			stepper.feet.left = NewStepperFoot()
+			stepper.feet.right = NewStepperFoot()
+			stepper.feetCleared = true
+		end
+		return NO_FEET
 	end
 	local out = {}
 	for side, f in pairs(stepper.feet) do
@@ -778,6 +785,7 @@ function State.UpdateStepper(runtimeState, data)
 		return BlendOutFeet(stepper), stepper.blend, treadsPerStep
 	end
 
+	stepper.feetCleared = nil
 	local sBody = RT.Ground.ScanCoord(scan, data.origin)
 	local bodyAside = data.origin - scan.origin - scan.dir * sBody
 	bodyAside.z = 0

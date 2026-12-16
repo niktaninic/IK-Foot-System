@@ -399,14 +399,32 @@ local function AnalyzeMesh(model, footBones)
 	local footMinZ = math.huge
 	local footMinX, footMaxX, footMinY, footMaxY = math.huge, -math.huge, math.huge, -math.huge
 	local footVerts = 0
-	local all = {}
+	-- candidates for the lowest few units of the mesh. it used to keep a copy
+	-- of EVERY vertex position for a second pass (tens of thousands on a
+	-- detailed playermodel); only the ones that can still end up within
+	-- LOW_BAND of the bottom are kept, the rest is pruned as the bottom drops
+	local LOW_BAND = 4
+	local low, lowCount = {}, 0
 
 	for _, group in ipairs(meshes) do
 		for _, v in ipairs(group.verticies or group.triangles or {}) do
 			local pos = v.pos
 			if pos then
-				all[#all + 1] = pos
-				if pos.z < lowestZ then lowestZ = pos.z end
+				if pos.z < lowestZ then
+					lowestZ = pos.z
+					if lowCount > 256 then
+						-- the bottom moved: drop what is no longer near it
+						local kept = {}
+						for _, q in ipairs(low) do
+							if q.z <= lowestZ + LOW_BAND then kept[#kept + 1] = q end
+						end
+						low, lowCount = kept, #kept
+					end
+				end
+				if pos.z <= lowestZ + LOW_BAND then
+					lowCount = lowCount + 1
+					low[lowCount] = pos
+				end
 				local onFoot = false
 				for _, w in ipairs(v.weights or {}) do
 					local bone = w.bone
@@ -446,8 +464,8 @@ local function AnalyzeMesh(model, footBones)
 		-- the lowest few units of the mesh, split left (+Y) / right (-Y): a
 		-- foot position estimate that needs no weights on the foot bone at all
 		local sideSum, sideCount = { left = Vector(), right = Vector() }, { left = 0, right = 0 }
-		for _, pos in ipairs(all) do
-			if pos.z <= lowestZ + 4 then
+		for _, pos in ipairs(low) do
+			if pos.z <= lowestZ + LOW_BAND then
 				local side = pos.y >= 0 and "left" or "right"
 				sideSum[side]:Add(pos)
 				sideCount[side] = sideCount[side] + 1
@@ -745,10 +763,35 @@ local function BuildBoneSet(ply, model)
 	return bones
 end
 
+-- the first time a model is seen its whole mesh is read (util.GetModelMeshes
+-- builds every vertex with its weights) and a hidden copy is spawned for the
+-- bind pose. on a detailed playermodel that can be a visible hitch, and a
+-- full server joining or a map change brings many new models at once. so
+-- for OTHER players at most one new model is analysed per ANALYSIS_GAP; the
+-- rest keep their plain animation a moment longer. your own character never
+-- waits. (the analysis itself can not be spread over frames: the engine
+-- call that reads the mesh is the expensive part and it is one call)
+local ANALYSIS_GAP = 0.3
+local nextAnalysis = 0
+local PENDING = { valid = false, pending = true }
+RT.PENDING_BONES = PENDING
+
 function RT.GetIKBones(ply)
 	local model = ply:GetModel()
 	local bones = ply.IKBones
 	if bones and bones.model == model and bones.boneCount == (ply:GetBoneCount() or 0) then return bones end
+
+	local fresh = not IKFoot.ModelAnalysisCache[model]
+	if fresh and ply ~= LocalPlayer() and RealTime() < nextAnalysis then
+		-- its turn comes later. the old set's offsets still have to go now
+		if bones and RT.Apply and RT.Apply.StripIKFromBones then RT.Apply.StripIKFromBones(ply, bones) end
+		if bones then
+			ply.IKBones = nil
+			ply.IKBlendState = nil
+			if RT.State then RT.State.Reset(ply) end
+		end
+		return PENDING
+	end
 
 	-- model changed: undo whatever we did to the OLD bone indices before forgetting them,
 	-- manipulations are stored per index and would otherwise corrupt the new model
@@ -762,6 +805,7 @@ function RT.GetIKBones(ply)
 
 	bones = BuildBoneSet(ply, model)
 	ply.IKBones = bones
+	if fresh and IKFoot.ModelAnalysisCache[model] then nextAnalysis = RealTime() + ANALYSIS_GAP end
 	return bones
 end
 
@@ -881,9 +925,17 @@ function IKFoot.AutoApplyModelSettings(ply)
 	)
 end
 
+-- by hand: also a second chance for a player the ik gave up on
+local function ForgetGiveUp(ply)
+	ply.IKGaveUpModel = nil
+	ply.IKHardResets = nil
+	ply.IKFailCount = nil
+end
+
 function IKFoot.HardReset(ply)
 	if not IsValid(ply) then return end
 	IKFoot.InvalidateModelCache(ply:GetModel())
+	ForgetGiveUp(ply)
 	RT.Apply.HardResetPlayer(ply)
 end
 
@@ -891,6 +943,7 @@ function IKFoot.HardResetAll()
 	IKFoot.InvalidateModelCache()
 	for _, ply in ipairs(player.GetAll()) do
 		if IsValid(ply) then
+			ForgetGiveUp(ply)
 			RT.Apply.HardResetPlayer(ply)
 		end
 	end

@@ -32,6 +32,25 @@ end
 -- below that the cooldown ran out first, the count restarted at 1 every
 -- time and the hard reset never came: exactly the players with a slow pc
 -- and a broken model got stuck in a loop
+--
+-- and the ladder has a top. a model that breaks the ik every time used to
+-- go round it forever: ~10-20 hard resets per 10 s, each one zeroing other
+-- addons' manipulations on those bones too. after MAX_HARD_RESETS the ik is
+-- switched off for that player until its model changes (or
+-- ik_foot_hard_reset). a hard reset counts for HARD_RESET_MEMORY seconds
+local MAX_HARD_RESETS = 3
+local HARD_RESET_MEMORY = 30
+
+local function GiveUp(ply)
+	ply.IKGaveUpModel = ply:GetModel() or ""
+	ply.IKHardResets = nil
+	local who = ply == LocalPlayer() and "your character" or tostring(ply:Nick())
+	MsgC(Color(255, 170, 80), "[IK Foot] ", Color(255, 255, 255), string.format(
+		"gave up on %s (%s): %d hard resets did not help. the ik stays off until the model changes or ik_foot_hard_reset\n",
+		who, ply.IKGaveUpModel, MAX_HARD_RESETS))
+	if RT.Diag then RT.Diag.Event(ply, "gave_up", nil, { model = ply.IKGaveUpModel }) end
+end
+
 local function HandleFailure(ply, bones, threshold)
 	local fails = (ply.IKFailCount or 0) + 1
 	ply.IKFailCount = fails
@@ -40,6 +59,18 @@ local function HandleFailure(ply, bones, threshold)
 	elseif fails >= threshold * 2 then
 		if (ply.IKLastResetTime or 0) + RESET_COOLDOWN <= CurTime() then
 			if fails >= threshold * 3 then
+				local now = RealTime()
+				if now - (ply.IKLastHardReset or -math.huge) > HARD_RESET_MEMORY then ply.IKHardResets = 0 end
+				if (ply.IKHardResets or 0) >= MAX_HARD_RESETS then
+					-- the zeroing below already happened MAX times: one more
+					-- would only wipe the other addons' bones again
+					RT.Apply.ResetPlayer(ply, bones)
+					ply.IKActive = nil
+					GiveUp(ply)
+					return
+				end
+				ply.IKHardResets = (ply.IKHardResets or 0) + 1
+				ply.IKLastHardReset = now
 				RT.Apply.HardResetPlayer(ply)
 				fails = 0
 			else
@@ -118,6 +149,13 @@ local function ProcessPlayer(ply)
 			return
 		end
 		lodStride = LodStride(distSqr)
+	end
+
+	-- gave up on this model (see HandleFailure): plain animation until the
+	-- model changes. our offsets were already removed when it gave up
+	if ply.IKGaveUpModel then
+		if ply.IKGaveUpModel == ply:GetModel() then return end
+		ply.IKGaveUpModel = nil
 	end
 
 	local bones = RT.GetIKBones(ply)

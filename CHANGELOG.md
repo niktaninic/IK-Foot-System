@@ -4,6 +4,18 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- A model that breaks the IK every time no longer goes round the reset ladder forever (~9 hard resets per
+  10 s at 20 fps in the test, ~19 above, each one zeroing other addons' manipulations on those bones too).
+  After 3 hard resets within 30 s the IK switches off for that player, says so once in the console, and
+  stays off until the model changes or `ik_foot_hard_reset`.
+- Walking on flat ground no longer builds two fresh stair-stepper feet (with their history tables) every
+  frame for every player: they are reset once when the stepper has blended out.
+- "Reset all settings" now also resets the Performance and Diagnostics settings (others, distance, LOD,
+  history, console print), and presets save and load them too.
+- First sight of a model: the mesh scan keeps only the vertices near the bottom instead of a copy of
+  every vertex, and other players get at most one new model analysed per 0.3 s (the rest keep their plain
+  animation a moment longer; your own character never waits). The hitch itself was never measured in
+  Garry's Mod, and the engine's mesh read is one call that can not be spread over frames.
 - Distance LOD for other players (`ik_foot_lod_distance`, default 1000, in the Performance page). Beyond it
   a player is solved every 2nd frame, every 3rd at twice the distance, at most every 4th and never more
   than 0.1 s apart. Skipped frames keep the last offsets on the bones and skip both bone setups; the
