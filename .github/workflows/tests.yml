@@ -1,0 +1,22 @@
+name: tests
+
+# the offline test suite (fake engine, no Garry's Mod needed): solver,
+# bone detection, pac layer, menu, stair / flat / ramp walks, the full
+# per-frame pipeline. tests/run.py exits non-zero on any failed check
+on:
+  push:
+  pull_request:
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install lupa
+        run: pip install "lupa>=2.8"
+      - name: Run tests
+        run: python tests/run.py

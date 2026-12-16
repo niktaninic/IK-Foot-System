@@ -251,7 +251,7 @@ end
 
 -- load the real client runtime
 dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
-for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_controller.lua", "ik_apply.lua", "ik_diag.lua", "cl_ik_foot_hooks.lua" }) do
+for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua", "ik_bones.lua", "ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_controller.lua", "ik_apply.lua", "ik_diag.lua", "cl_ik_foot_hooks.lua" }) do
   dofile(ROOT .. "/lua/ik_foot/client/runtime/" .. f)
 end
 local RT = IKFoot.Runtime
@@ -394,6 +394,35 @@ cvars.ik_foot_lod_distance = "0"
 Frame()
 Frame()
 check("lod off: every frame again", ply.IKResultFrame == frame)
+
+-- an error half way through applying, on a far (lod) player: whatever got
+-- applied comes off, the player is no longer "active", and the lod does not
+-- skip the next frames keeping offsets that are not there
+do
+  cvars.ik_foot_lod_distance = "1"
+  for _ = 1, 8 do Frame() end
+  local realApply = RT.Apply.ApplyResult
+  RT.Apply.ApplyResult = function(...) realApply(...); error("apply exploded") end
+  local realErr = ErrorNoHalt
+  ErrorNoHalt = function() end
+  -- the lod may skip this frame: run until the ik actually runs (and throws)
+  local threw = false
+  for _ = 1, 4 do
+    local before = ply.IKFailCount or 0
+    Frame()
+    if (ply.IKFailCount or 0) > before then threw = true break end
+  end
+  RT.Apply.ApplyResult, ErrorNoHalt = realApply, realErr
+  check("apply error: it threw", threw)
+  check("apply error: not active", not ply.IKActive)
+  local a = ply.manipAng[IDX[VB .. "R_Thigh"]] or Angle()
+  check("apply error: half applied offsets removed", WITH_PAC or math.abs(a.p) + math.abs(a.y) + math.abs(a.r) < 0.01,
+    string.format("%.2f %.2f %.2f", a.p, a.y, a.r))
+  Frame()
+  check("apply error: next frame runs, no lod skip", ply.IKResultFrame == frame)
+  cvars.ik_foot_lod_distance = "0"
+  Frame()
+end
 cvars.ik_foot_max_distance = "300"
 ply.pos.x = ply.pos.x + 400
 Frame()

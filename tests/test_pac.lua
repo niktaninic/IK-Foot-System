@@ -12,6 +12,7 @@ isfunction = function(f) return type(f) == "function" end
 dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
 IKFoot.Runtime = nil
 dofile(ROOT .. "/lua/ik_foot/client/runtime/cl_ik_foot_context.lua")
+dofile(ROOT .. "/lua/ik_foot/client/runtime/ik_blend.lua")
 local RT = IKFoot.Runtime
 
 local function makeEnt()

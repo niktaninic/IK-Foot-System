@@ -15,7 +15,9 @@ function Color() return {} end
 MOVETYPE_NOCLIP, MOVETYPE_LADDER = 8, 9
 dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
 IKFoot.Runtime = nil
-dofile(ROOT .. "/lua/ik_foot/client/runtime/cl_ik_foot_context.lua")
+for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua", "ik_bones.lua" }) do
+  dofile(ROOT .. "/lua/ik_foot/client/runtime/" .. f)
+end
 local RT = IKFoot.Runtime
 
 local fails = 0

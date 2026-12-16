@@ -413,7 +413,10 @@ lua/ik_foot/shared/sh_ik_foot_config.lua   settings: defaults, ranges, labels
 lua/ik_foot/server/sv_ik_foot_sync.lua     relays player settings
 lua/ik_foot/client/cl_ik_foot_sync.lua     sends your settings
 lua/ik_foot/client/runtime/
-  cl_ik_foot_context.lua   bone detection, model analysis, params, bone blend layer
+  cl_ik_foot_context.lua   runtime table, cvars, per-player params
+  ik_blend.lua             bone blend layer: adds / removes only our share (PAC aware)
+  ik_profile.lua           model analysis: mesh, bind pose, bodygroups, disk cache
+  ik_bones.lua             bone detection, bone set per player, model measuring, resets
   cl_ik_foot_hooks.lua     per-frame pipeline (strip, read pose, solve, apply)
   ik_ground.lua            ground traces, contact, stair scan
   ik_state.lua             per-player state, foot locks, stair stepper
@@ -433,6 +436,15 @@ pipeline on a fake engine. It exits non-zero on any failed check.
 
 Created by nikt_ani_nic
 Inspired by https://steamcommunity.com/sharedfiles/filedetails/?id=1605334558
+
+## License
+
+Copyright (C) 2026 nikt_ani_nic
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the License,
+or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE)
+for the full text.
 
 ## Steam Workshop Description (BBCode)
 
