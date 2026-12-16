@@ -3,7 +3,7 @@ if not IKFoot or not IKFoot.Config then return end
 
 local CONFIG_MESSAGE = "IKFoot_ConfigUpdate"
 local OPEN_MENU_NET = "IKFoot_OpenMenu"
-local CONFIG_PROTOCOL_VERSION = 2
+local CONFIG_PROTOCOL_VERSION = 3 -- 3: only IKFoot.Config.synced (no debug level)
 local CONFIG_UPDATE_INTERVAL = 0.1
 local nextAllowedConfigUpdate = {}
 
@@ -31,9 +31,9 @@ net.Receive(CONFIG_MESSAGE, function(_, ply)
 	if protocolVersion ~= CONFIG_PROTOCOL_VERSION then return end
 
 	local fieldCount = net.ReadUInt(8)
-	if fieldCount ~= #IKFoot.Config.entries then return end
+	if fieldCount ~= #IKFoot.Config.synced then return end
 
-	for _, entry in ipairs(IKFoot.Config.entries) do
+	for _, entry in ipairs(IKFoot.Config.synced) do
 		if entry.type == "bool" then
 			ApplyEntryToPlayer(ply, entry, net.ReadBool())
 		else
@@ -47,7 +47,7 @@ hook.Add("PlayerDisconnected", "IKFoot_ClearRateLimit", function(ply)
 end)
 
 hook.Add("PlayerInitialSpawn", "IKFoot_InitDefaults", function(ply)
-	for _, entry in ipairs(IKFoot.Config.entries) do
+	for _, entry in ipairs(IKFoot.Config.synced) do
 		ApplyEntryToPlayer(ply, entry, entry.default)
 	end
 end)

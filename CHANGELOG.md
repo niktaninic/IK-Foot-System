@@ -4,6 +4,18 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Code layout: the settings menu (1140 lines in one file) is split into `lua/ik_foot/client/gui/`
+  (base, controls, pages) plus the window; `CreateGUI`, `BuildBoneSet` and `ProcessPlayer` are built from
+  named steps. Behaviour unchanged, the test output is identical before and after.
+- README: one section per topic; the version history lives only in this file. The stale 0.50 Workshop text
+  that was pasted into the README is gone (`workshop_description.txt` is the current one, now also
+  mentioning bodygroups, the LOD and the license).
+- `ik_foot_perf [seconds]`: times the IK on every player per stage (removing offsets, our bone setup,
+  reading the pose and solving, applying), counts solves and LOD skips, worst frame, most expensive players.
+  Off it costs one flag check per stage. The draw's own bone setup is the engine's and is reported as about
+  the same as ours.
+- The debug overlay level is no longer sent to the server and every other client with the rest of the
+  config (`localOnly` in the config; sync protocol 3). New `tests/test_sync.lua` covers the round trip.
 - Licensed under the GNU GPL v3 (or later), see `LICENSE`.
 - An error in the per-frame IK now takes off whatever it had already applied and marks the player
   inactive (like "no skeleton" does). An error half way through applying left offsets on the bones, and a
@@ -190,3 +202,5 @@ Fixes found in a full review of the per-frame pipeline. "Verified" below means t
 - Single loader `lua/autorun/ik_foot.lua` (the generic `lua/autorun/init.lua` could be overridden by any other addon).
 - Remote players no longer read 0 for every param before the server has networked them.
 - Client re-sends its config periodically so a rate-limited update can't leave the server out of sync.
+- Removed cvars: `ik_foot_high_foot_bend_boost` (compensated the old wrong knee formula),
+  `ik_foot_stair_sequence_window`, `ik_foot_stair_release_multiplier`, `ik_foot_stair_adaptive_maxstep`.

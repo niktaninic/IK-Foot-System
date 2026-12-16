@@ -8,7 +8,7 @@ local lastSendTime = 0
 -- then even if nothing changed or the two sides could stay out of sync
 local RESEND_INTERVAL = 5
 local configUpdateMessageName = "IKFoot_ConfigUpdate"
-local configProtocolVersion = 2
+local configProtocolVersion = 3 -- must match sv_ik_foot_sync.lua
 
 local function ReadEntryValue(entry)
 	local cvar = GetConVar(entry.cvar)
@@ -27,7 +27,7 @@ local function BuildSyncPayload()
 	local payload = {}
 	local signatureParts = {}
 
-	for _, entry in ipairs(IKFoot.Config.entries) do
+	for _, entry in ipairs(IKFoot.Config.synced) do
 		local value = ReadEntryValue(entry)
 		payload[#payload + 1] = {
 			entry = entry,

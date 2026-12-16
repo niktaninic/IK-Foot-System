@@ -251,7 +251,7 @@ end
 
 -- load the real client runtime
 dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
-for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua", "ik_bones.lua", "ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_controller.lua", "ik_apply.lua", "ik_diag.lua", "cl_ik_foot_hooks.lua" }) do
+for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua", "ik_bones.lua", "ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_controller.lua", "ik_apply.lua", "ik_diag.lua", "ik_perf.lua", "cl_ik_foot_hooks.lua" }) do
   dofile(ROOT .. "/lua/ik_foot/client/runtime/" .. f)
 end
 local RT = IKFoot.Runtime
@@ -470,6 +470,23 @@ do
   check("profile command prints the lod table", text:find("lod   read ms", 1, true) ~= nil, text)
   check("profile command leaves the cache alone", IKFoot.ModelAnalysisCache[ply:GetModel()] == cachedBefore)
   realPrint(text)
+end
+-- ik_foot_perf: a second of measuring, then a report with real numbers
+do
+  local realMsgC, out = MsgC, {}
+  MsgC = function(...) for _, v in ipairs({...}) do if type(v) == "string" then out[#out + 1] = v end end end
+  commands["ik_foot_perf"](nil, nil, { "1" })
+  check("perf: measuring", RT.Perf.on)
+  for _ = 1, 70 do Frame() end
+  MsgC = realMsgC
+  local text = table.concat(out)
+  local r = RT.Perf.lastReport
+  check("perf: finished by itself", not RT.Perf.on)
+  check("perf: report printed", text:find("ik per frame", 1, true) ~= nil and text:find("our bone setup", 1, true) ~= nil, text)
+  check("perf: one player solved per frame", r and r.frames > 30 and math.abs(r.runs / r.frames - 1) < 0.1, r and (r.runs .. "/" .. r.frames))
+  check("perf: stages measured", r and r.stage.solve > 0 and r.stage.setup >= 0 and r.total >= r.stage.solve, r and r.total)
+  check("perf: player listed", text:find("tester", 1, true) ~= nil, text)
+  print(text)
 end
 commands["ik_foot_diag"]()
 FILES = {}

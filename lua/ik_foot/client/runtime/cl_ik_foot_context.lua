@@ -69,6 +69,8 @@ function RT.GetIKParam(ply, key)
 	end
 	local default = entry and entry.default or 0
 	if isbool(default) then default = default and 1 or 0 end
+	-- not networked (see IKFoot.Config.synced): another player's is the default
+	if entry and entry.localOnly then return default end
 	local value = ply:GetNWFloat(IKFoot.Config.NWName(key), default)
 	-- another player's settings come from the server: never trust the range
 	return entry and IKFoot.Config.ClampNumber(entry, value) or value

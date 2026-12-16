@@ -93,12 +93,13 @@ local function IsHelperName(name)
 	return false
 end
 
-local function BuildBoneSet(ply, model, body)
-	-- boneCount first: GetIKBones keeps a set while model and bone count match,
-	-- also a set for a model without usable legs. it was only filled in for
-	-- valid sets, so those were rebuilt (all bones searched by name) every frame
-	local bones = { model = model, body = body or 0, valid = false, boneCount = ply:GetBoneCount() or 0 }
+-- =====================================================================
+-- the bone set of one player: BuildBoneSet and its steps
+-- =====================================================================
 
+-- the six leg bones, by name or else by walking up from a "foot" bone.
+-- false when they are missing or do not form two chains
+local function FindLegChains(ply, bones)
 	bones.lThigh = LookupFirst(ply, BONE_NAMES.lThigh)
 	bones.rThigh = LookupFirst(ply, BONE_NAMES.rThigh)
 	bones.lCalf  = LookupFirst(ply, BONE_NAMES.lCalf)
@@ -114,15 +115,15 @@ local function BuildBoneSet(ply, model, body)
 	end
 
 	if not (bones.lThigh and bones.lCalf and bones.lFoot and bones.rThigh and bones.rCalf and bones.rFoot) then
-		return bones
+		return false
 	end
-
 	-- reject garbage chains (e.g. a name match on an unrelated bone)
-	if not (IsAncestor(ply, bones.lThigh, bones.lCalf, 3) and IsAncestor(ply, bones.lCalf, bones.lFoot, 3)
-		and IsAncestor(ply, bones.rThigh, bones.rCalf, 3) and IsAncestor(ply, bones.rCalf, bones.rFoot, 3)) then
-		return bones
-	end
+	return IsAncestor(ply, bones.lThigh, bones.lCalf, 3) and IsAncestor(ply, bones.lCalf, bones.lFoot, 3)
+		and IsAncestor(ply, bones.rThigh, bones.rCalf, 3) and IsAncestor(ply, bones.rCalf, bones.rFoot, 3)
+end
 
+-- toes, pelvis, the lean bone and the body root
+local function FindBodyBones(ply, bones)
 	bones.lToe = LookupFirst(ply, BONE_NAMES.lToe)
 	bones.rToe = LookupFirst(ply, BONE_NAMES.rToe)
 	bones.pelvis = LookupFirst(ply, BONE_NAMES.pelvis)
@@ -141,52 +142,38 @@ local function BuildBoneSet(ply, model, body)
 	if bones.leanBone and (bones.leanBone == bones.lThigh or bones.leanBone == bones.rThigh) then
 		bones.leanBone = nil
 	end
+end
 
-	local footBones = { [bones.lFoot] = true, [bones.rFoot] = true }
-	if bones.lToe then footBones[bones.lToe] = true end
-	if bones.rToe then footBones[bones.rToe] = true end
-
-	local profile = RT.Profile.Obtain(model, bones.body, bones.boneCount, footBones,
-		{ left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) })
-	bones.profile = profile
-
-	-- extra root bones that must follow the body drop
-	local count = ply:GetBoneCount() or 0
+-- extra root bones that must follow the body drop: a root counts as
+-- "visible" if it or any bone under it is skinned. without weight data we
+-- cant tell hair from helpers, so they are left alone
+local function FindAuxRoots(ply, root, mesh, count)
 	local auxRoots = {}
-	local mesh = profile.mesh
-	if mesh.hasWeights then
-		-- a root counts as "visible" if it or any bone under it is skinned
-		local visibleRoot = {}
-		for bone in pairs(mesh.weighted) do
-			local cur, guard = bone, 0
-			while cur and cur >= 0 and guard < 256 do
-				local parent = ply:GetBoneParent(cur)
-				if not parent or parent < 0 then
-					visibleRoot[cur] = true
-					break
-				end
-				cur = parent
-				guard = guard + 1
+	if not mesh.hasWeights then return auxRoots end
+	local visibleRoot = {}
+	for bone in pairs(mesh.weighted) do
+		local cur, guard = bone, 0
+		while cur and cur >= 0 and guard < 256 do
+			local parent = ply:GetBoneParent(cur)
+			if not parent or parent < 0 then
+				visibleRoot[cur] = true
+				break
 			end
-		end
-		for i = 0, count - 1 do
-			if i ~= root and ply:GetBoneParent(i) == -1 and visibleRoot[i] and not IsHelperName(ply:GetBoneName(i)) then
-				auxRoots[#auxRoots + 1] = i
-			end
+			cur = parent
+			guard = guard + 1
 		end
 	end
-	-- without weight data we cant tell hair from helpers, so we leave them alone
+	for i = 0, count - 1 do
+		if i ~= root and ply:GetBoneParent(i) == -1 and visibleRoot[i] and not IsHelperName(ply:GetBoneName(i)) then
+			auxRoots[#auxRoots + 1] = i
+		end
+	end
+	return auxRoots
+end
 
-	-- foot followers: geometry skinned around a foot (shoes, socks, heels,
-	-- anklets) to bones that do NOT inherit the foot's motion. some models hang
-	-- those bones off the pelvis or the calf; the animation keeps them on the
-	-- foot, but when the ik moves the foot they would be left behind (shoes
-	-- floating under the stairs). they get the same transform the foot gets.
-	-- every candidate gets a recorded verdict so it can be inspected in game.
-	local followers = {}
-	local analysis = {}
-	local centroids = mesh.centroids or {}
-	local counts = mesh.counts or {}
+-- where each foot sits in the bind pose mesh, and what that is based on
+local function FindFootCentres(bones, mesh)
+	local centroids, counts = mesh.centroids or {}, mesh.counts or {}
 	local footCentre, footCentreSource = {}, {}
 	for side, ids in pairs({ left = { bones.lFoot, bones.lToe }, right = { bones.rFoot, bones.rToe } }) do
 		local foot, toe = ids[1], ids[2]
@@ -201,129 +188,172 @@ local function BuildBoneSet(ply, model, body)
 			footCentreSource[side] = "none"
 		end
 	end
-	bones.footCentre, bones.footCentreSource = footCentre, footCentreSource
+	return footCentre, footCentreSource
+end
 
-	local function Ancestry(bone)
-		-- the bone and all its ancestors, topmost last
-		local chain = {}
-		local cur = bone
-		for _ = 1, 256 do
-			chain[#chain + 1] = cur
-			local parent = ply:GetBoneParent(cur)
-			if not parent or parent < 0 then break end
-			cur = parent
-		end
-		return chain
+-- the bone and all its ancestors, topmost last
+local function Ancestry(ply, bone)
+	local chain = {}
+	local cur = bone
+	for _ = 1, 256 do
+		chain[#chain + 1] = cur
+		local parent = ply:GetBoneParent(cur)
+		if not parent or parent < 0 then break end
+		cur = parent
+	end
+	return chain
+end
+
+-- the verdict for one skinned bone: could it be a foot follower? every bone
+-- gets one, so the decision can be inspected in game (ik_foot_diag / dump)
+local function JudgeCandidate(ply, f, bone, centre)
+	local bones, mesh, footCentre, radius = f.bones, f.mesh, f.footCentre, f.radius
+	local entry = { bone = bone, name = ply:GetBoneName(bone) or tostring(bone), verts = f.counts[bone] or 0 }
+	local d = { left = footCentre.left and centre:Distance(footCentre.left) or math.huge,
+		right = footCentre.right and centre:Distance(footCentre.right) or math.huge }
+	local side = d.left <= d.right and "left" or "right"
+	local other = side == "left" and "right" or "left"
+	entry.side, entry.dist = side, d[side]
+
+	-- what this bone already inherits: walk up to the first leg chain bone
+	local anchor, anchorSide, underLean = nil, nil, false
+	local chain = Ancestry(ply, bone)
+	for i = 2, #chain do
+		local b = chain[i]
+		if b == bones.leanBone then underLean = true end
+		if f.chainOf[b] and not anchor then anchor, anchorSide = f.chainOf[b][2], f.chainOf[b][1] end
 	end
 
-	if mesh.hasWeights and (footCentre.left or footCentre.right) then
-		local radius = mesh.footLength and mesh.footLength > 0 and math.Clamp(mesh.footLength * 0.8, 4, 14) or 7
-		bones.followerRadius = radius
-		local auxSet = {}
-		for _, b in ipairs(auxRoots) do auxSet[b] = true end
-		local chainOf = {
+	if bone >= f.count then
+		entry.verdict = "out_of_range"
+	elseif f.chainOf[bone] or bone == bones.root then
+		entry.verdict = "chain_bone"
+	elseif anchor == "foot" then
+		entry.verdict = "inherits_foot"
+	elseif underLean or bone == bones.leanBone then
+		entry.verdict = "under_lean_bone"
+	elseif IsHelperName(entry.name) then
+		entry.verdict = "helper_name"
+	elseif d[side] >= radius then
+		entry.verdict = "too_far"
+	elseif d[other] < math.huge and d[side] > 0.6 * d[other] then
+		-- about as close to both feet: skirt hem, coat tail, hair
+		entry.verdict = "ambiguous_side"
+	elseif anchor and anchorSide ~= side then
+		entry.verdict = "other_leg"
+	elseif anchor and d[side] >= 0.6 * radius then
+		-- inside a leg chain only bones right at the foot (ankle bits)
+		entry.verdict = "chain_child_far"
+	elseif (mesh.maxZ[bone] or centre.z) > footCentre[side].z + 1.5 * radius then
+		entry.verdict = "too_tall"
+	else
+		entry.verdict = "candidate"
+		entry.anchor = anchor
+		entry.top = chain[#chain]
+	end
+	return entry
+end
+
+-- what a follower inherits without help, from where its parent hangs
+local function FollowerKind(entry, parent, root, auxSet)
+	if not parent or parent < 0 then return "model" end      -- root level: lives in model space
+	if entry.anchor then return entry.anchor end            -- "thigh" / "calf": moves with that leg bone
+	if entry.top == root or auxSet[entry.top] then return "body" end -- moves down with the body drop
+	return "static"                                         -- never moved by the ik
+end
+
+-- foot followers: geometry skinned around a foot (shoes, socks, heels,
+-- anklets) to bones that do NOT inherit the foot's motion. some models hang
+-- those bones off the pelvis or the calf; the animation keeps them on the
+-- foot, but when the ik moves the foot they would be left behind (shoes
+-- floating under the stairs). they get the same transform the foot gets.
+-- a model-level follower that was taken for an extra root leaves auxRoots
+local function FindFollowers(ply, bones, mesh, auxRoots, count)
+	local followers, analysis = {}, {}
+	local footCentre, footCentreSource = bones.footCentre, bones.footCentreSource
+	if not (mesh.hasWeights and (footCentre.left or footCentre.right)) then return followers, analysis end
+
+	local radius = mesh.footLength and mesh.footLength > 0 and math.Clamp(mesh.footLength * 0.8, 4, 14) or 7
+	bones.followerRadius = radius
+	local auxSet = {}
+	for _, b in ipairs(auxRoots) do auxSet[b] = true end
+	local f = {
+		bones = bones, mesh = mesh, footCentre = footCentre, radius = radius, count = count,
+		counts = mesh.counts or {},
+		chainOf = {
 			[bones.lThigh] = { "left", "thigh" }, [bones.lCalf] = { "left", "calf" }, [bones.lFoot] = { "left", "foot" },
 			[bones.rThigh] = { "right", "thigh" }, [bones.rCalf] = { "right", "calf" }, [bones.rFoot] = { "right", "foot" },
-		}
+		},
+	}
 
-		local candidates = {}
-		for bone, centre in pairs(centroids) do
-			local entry = { bone = bone, name = ply:GetBoneName(bone) or tostring(bone), verts = counts[bone] or 0 }
-			analysis[#analysis + 1] = entry
-			local d = { left = footCentre.left and centre:Distance(footCentre.left) or math.huge,
-				right = footCentre.right and centre:Distance(footCentre.right) or math.huge }
-			local side = d.left <= d.right and "left" or "right"
-			local other = side == "left" and "right" or "left"
-			entry.side, entry.dist = side, d[side]
-
-			-- what this bone already inherits: walk up to the first leg chain bone
-			local anchor, anchorSide, underLean = nil, nil, false
-			local chain = Ancestry(bone)
-			for i = 2, #chain do
-				local b = chain[i]
-				if b == bones.leanBone then underLean = true end
-				if chainOf[b] and not anchor then anchor, anchorSide = chainOf[b][2], chainOf[b][1] end
-			end
-			local top = chain[#chain]
-
-			if bone >= count then
-				entry.verdict = "out_of_range"
-			elseif chainOf[bone] or bone == root then
-				entry.verdict = "chain_bone"
-			elseif anchor == "foot" then
-				entry.verdict = "inherits_foot"
-			elseif underLean or bone == bones.leanBone then
-				entry.verdict = "under_lean_bone"
-			elseif IsHelperName(entry.name) then
-				entry.verdict = "helper_name"
-			elseif d[side] >= radius then
-				entry.verdict = "too_far"
-			elseif d[other] < math.huge and d[side] > 0.6 * d[other] then
-				-- about as close to both feet: skirt hem, coat tail, hair
-				entry.verdict = "ambiguous_side"
-			elseif anchor and anchorSide ~= side then
-				entry.verdict = "other_leg"
-			elseif anchor and d[side] >= 0.6 * radius then
-				-- inside a leg chain only bones right at the foot (ankle bits)
-				entry.verdict = "chain_child_far"
-			elseif (mesh.maxZ[bone] or centre.z) > footCentre[side].z + 1.5 * radius then
-				entry.verdict = "too_tall"
-			else
-				entry.verdict = "candidate"
-				entry.anchor = anchor
-				entry.top = top
-				candidates[bone] = entry
-			end
-		end
-
-		for bone, entry in pairs(candidates) do
-			-- only the topmost bone of a follower chain, its children come along
-			local nested = false
-			local cur = ply:GetBoneParent(bone)
-			while cur and cur >= 0 do
-				if candidates[cur] then nested = true break end
-				cur = ply:GetBoneParent(cur)
-			end
-			if nested then
-				entry.verdict = "nested_follower"
-			else
-				local parent = ply:GetBoneParent(bone)
-				local kind
-				if not parent or parent < 0 then
-					kind = "model"        -- root level: lives in model space
-				elseif entry.anchor then
-					kind = entry.anchor   -- "thigh" / "calf": parent moves with that leg bone
-				elseif entry.top == root or auxSet[entry.top] then
-					kind = "body"         -- parent moves down with the body drop
-				else
-					kind = "static"       -- parent is never moved by the ik
-				end
-				entry.verdict = "follower"
-				entry.kind = kind
-				followers[#followers + 1] = {
-					bone = bone,
-					name = entry.name,
-					side = entry.side,
-					parent = (parent and parent >= 0) and parent or -1,
-					parentName = (parent and parent >= 0) and ply:GetBoneName(parent) or "<model>",
-					kind = kind,
-					reason = string.format("%.1fu from %s foot centre (%s), %d verts", entry.dist, entry.side, footCentreSource[entry.side], entry.verts),
-				}
-				if kind == "model" and auxSet[bone] then
-					auxSet[bone] = nil
-					for i = #auxRoots, 1, -1 do
-						if auxRoots[i] == bone then table.remove(auxRoots, i) end
-					end
-				end
-			end
-		end
-		table.sort(analysis, function(a, b) return (a.dist or math.huge) < (b.dist or math.huge) end)
+	local candidates = {}
+	for bone, centre in pairs(mesh.centroids or {}) do
+		local entry = JudgeCandidate(ply, f, bone, centre)
+		analysis[#analysis + 1] = entry
+		if entry.verdict == "candidate" then candidates[bone] = entry end
 	end
-	bones.followerAnalysis = analysis
-	bones.followers = followers
+
+	for bone, entry in pairs(candidates) do
+		-- only the topmost bone of a follower chain, its children come along
+		local nested = false
+		local cur = ply:GetBoneParent(bone)
+		while cur and cur >= 0 do
+			if candidates[cur] then nested = true break end
+			cur = ply:GetBoneParent(cur)
+		end
+		if nested then
+			entry.verdict = "nested_follower"
+		else
+			local parent = ply:GetBoneParent(bone)
+			local kind = FollowerKind(entry, parent, bones.root, auxSet)
+			entry.verdict = "follower"
+			entry.kind = kind
+			followers[#followers + 1] = {
+				bone = bone,
+				name = entry.name,
+				side = entry.side,
+				parent = (parent and parent >= 0) and parent or -1,
+				parentName = (parent and parent >= 0) and ply:GetBoneName(parent) or "<model>",
+				kind = kind,
+				reason = string.format("%.1fu from %s foot centre (%s), %d verts", entry.dist, entry.side, footCentreSource[entry.side], entry.verts),
+			}
+			if kind == "model" and auxSet[bone] then
+				auxSet[bone] = nil
+				for i = #auxRoots, 1, -1 do
+					if auxRoots[i] == bone then table.remove(auxRoots, i) end
+				end
+			end
+		end
+	end
+	table.sort(analysis, function(a, b) return (a.dist or math.huge) < (b.dist or math.huge) end)
+	return followers, analysis
+end
+
+local NAMED_KEYS = { "root", "pelvis", "leanBone", "lThigh", "lCalf", "lFoot", "lToe", "rThigh", "rCalf", "rFoot", "rToe" }
+
+local function BuildBoneSet(ply, model, body)
+	-- boneCount first: GetIKBones keeps a set while model and bone count match,
+	-- also a set for a model without usable legs. it was only filled in for
+	-- valid sets, so those were rebuilt (all bones searched by name) every frame
+	local bones = { model = model, body = body or 0, valid = false, boneCount = ply:GetBoneCount() or 0 }
+	if not FindLegChains(ply, bones) then return bones end
+	FindBodyBones(ply, bones)
+
+	local footBones = { [bones.lFoot] = true, [bones.rFoot] = true }
+	if bones.lToe then footBones[bones.lToe] = true end
+	if bones.rToe then footBones[bones.rToe] = true end
+	bones.profile = RT.Profile.Obtain(model, bones.body, bones.boneCount, footBones,
+		{ left = ply:GetBoneName(bones.lFoot), right = ply:GetBoneName(bones.rFoot) })
+	local mesh = bones.profile.mesh
+
+	local count = ply:GetBoneCount() or 0
+	local auxRoots = FindAuxRoots(ply, bones.root, mesh, count)
+	bones.footCentre, bones.footCentreSource = FindFootCentres(bones, mesh)
+	bones.followers, bones.followerAnalysis = FindFollowers(ply, bones, mesh, auxRoots, count)
 	bones.auxRoots = auxRoots
+
 	bones.names = {}
-	for _, key in ipairs({ "root", "pelvis", "leanBone", "lThigh", "lCalf", "lFoot", "lToe", "rThigh", "rCalf", "rFoot", "rToe" }) do
+	for _, key in ipairs(NAMED_KEYS) do
 		if bones[key] then bones.names[key] = ply:GetBoneName(bones[key]) end
 	end
 	bones.boneCount = count
