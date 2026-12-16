@@ -179,7 +179,11 @@ On an unusual model set `ik_foot_leg_length` to its real leg length.
 
 ```
 lua/autorun/ik_foot.lua                    loader (server and client)
-lua/autorun/client/cl_ik_foot_gui.lua      settings menu
+lua/autorun/client/cl_ik_foot_gui.lua      settings menu: the window, ik_foot_menu, spawn menu entry
+lua/ik_foot/client/gui/
+  cl_gui_base.lua          look, every setting shown, styles, presets, live status
+  cl_gui_controls.lua      toggle, slider, setting row, cards, buttons
+  cl_gui_pages.lua         one builder per menu page
 lua/ik_foot/shared/sh_ik_foot_config.lua   settings: defaults, ranges, labels
 lua/ik_foot/server/sv_ik_foot_sync.lua     relays player settings
 lua/ik_foot/client/cl_ik_foot_sync.lua     sends your settings

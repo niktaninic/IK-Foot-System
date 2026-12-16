@@ -4,6 +4,12 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Code layout: the settings menu (1140 lines in one file) is split into `lua/ik_foot/client/gui/`
+  (base, controls, pages) plus the window; `CreateGUI`, `BuildBoneSet` and `ProcessPlayer` are built from
+  named steps. Behaviour unchanged, the test output is identical before and after.
+- README: one section per topic; the version history lives only in this file. The stale 0.50 Workshop text
+  that was pasted into the README is gone (`workshop_description.txt` is the current one, now also
+  mentioning bodygroups, the LOD and the license).
 - `ik_foot_perf [seconds]`: times the IK on every player per stage (removing offsets, our bone setup,
   reading the pose and solving, applying), counts solves and LOD skips, worst frame, most expensive players.
   Off it costs one flag check per stage. The draw's own bone setup is the engine's and is reported as about

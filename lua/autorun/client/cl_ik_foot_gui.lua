@@ -36,9 +36,7 @@ local Build = G.Build
 local PANEL
 local lastPage = "quick"
 
-local function CreateGUI()
-	if IsValid(PANEL) then PANEL:Remove() end
-
+local function NewFrame()
 	local w = math.min(980, ScrW() - 40)
 	local h = math.min(680, ScrH() - 40)
 	local frame = vgui.Create("DFrame")
@@ -53,9 +51,12 @@ local function CreateGUI()
 	frame.Paint = function(_, pw, ph)
 		draw.RoundedBox(10, 0, 0, pw, ph, C.bg)
 	end
-	PANEL = frame
+	return frame
+end
 
-	-- header: title, version, status, close
+-- header: title, version, live status pill, close button. it also drags the
+-- window: it covers the frame's own drag strip
+local function BuildHeader(frame)
 	local header = vgui.Create("DPanel", frame)
 	header:Dock(TOP)
 	header:SetTall(58)
@@ -63,7 +64,6 @@ local function CreateGUI()
 	header.nextUpdate = 0
 	header.Think = function(self)
 		if self.dragX then
-			-- the header covers the frame's own drag strip: move the window here
 			local x = math.Clamp(gui.MouseX() - self.dragX, 0, ScrW() - frame:GetWide())
 			local y = math.Clamp(gui.MouseY() - self.dragY, 0, ScrH() - frame:GetTall())
 			frame:SetPos(x, y)
@@ -101,6 +101,7 @@ local function CreateGUI()
 		surface.SetDrawColor(C.line)
 		surface.DrawLine(0, ph - 1, pw, ph - 1)
 	end
+
 	local close = vgui.Create("DButton", header)
 	close:SetText("")
 	close:Dock(RIGHT)
@@ -115,8 +116,10 @@ local function CreateGUI()
 		return true
 	end
 	close.DoClick = function() frame:Close() end
+	return header
+end
 
-	-- sidebar
+local function BuildSidebar(frame)
 	local side = vgui.Create("DPanel", frame)
 	side:Dock(LEFT)
 	side:SetWide(196)
@@ -124,8 +127,26 @@ local function CreateGUI()
 	side.Paint = function(_, pw, ph)
 		draw.RoundedBoxEx(10, 0, 0, pw, ph, C.side, false, false, true, false)
 	end
+	return side
+end
 
-	-- content: search on top, the page below
+local function StyleScrollBar(scroll)
+	local bar = scroll:GetVBar()
+	if not IsValid(bar) then return end
+	bar:SetWide(8)
+	bar.Paint = NoPaint
+	if IsValid(bar.btnUp) then bar.btnUp.Paint = function() return true end end
+	if IsValid(bar.btnDown) then bar.btnDown.Paint = function() return true end end
+	if IsValid(bar.btnGrip) then
+		bar.btnGrip.Paint = function(_, pw, ph)
+			draw.RoundedBox(4, 0, 0, pw, ph, C.line)
+			return true
+		end
+	end
+end
+
+-- content: search on top, the page below
+local function BuildBody(frame)
 	local body = vgui.Create("DPanel", frame)
 	body:Dock(FILL)
 	body:DockPadding(16, 12, 16, 12)
@@ -141,91 +162,100 @@ local function CreateGUI()
 
 	local scroll = vgui.Create("DScrollPanel", body)
 	scroll:Dock(FILL)
-	local bar = scroll:GetVBar()
-	if IsValid(bar) then
-		bar:SetWide(8)
-		bar.Paint = NoPaint
-		if IsValid(bar.btnUp) then bar.btnUp.Paint = function() return true end end
-		if IsValid(bar.btnDown) then bar.btnDown.Paint = function() return true end end
-		if IsValid(bar.btnGrip) then
-			bar.btnGrip.Paint = function(_, pw, ph)
-				draw.RoundedBox(4, 0, 0, pw, ph, C.line)
-				return true
-			end
-		end
-	end
+	StyleScrollBar(scroll)
+	return search, scroll
+end
 
-	local current = lastPage
-	local function Show(id)
-		current = id
-		lastPage = id
-		scroll:Clear()
-		local query = string.Trim(search:GetValue() or "")
-		local ok, err = xpcall(function()
-			if query ~= "" then
-				Build.search(scroll, nil, query)
-			else
-				for _, page in ipairs(PAGES) do
-					if page.id == id then
-						local builder = Build[id] or CategoryPage
-						if builder == CategoryPage then CategoryPage(page, scroll) else builder(scroll, page) end
-					end
-				end
-			end
-		end, debug.traceback)
-		if not ok then
-			-- a broken page says so (and how to report it) instead of staying blank
-			ErrorNoHalt("[IK Foot] menu page '" .. tostring(id) .. "' failed: " .. tostring(err) .. "\n")
-			scroll:Clear()
-			local msg = vgui.Create("DLabel", scroll)
-			msg:Dock(TOP)
-			msg:SetTall(260)
-			msg:SetWrap(true)
-			msg:SetContentAlignment(7)
-			msg:SetFont("IKFoot.Small")
-			msg:SetTextColor(C.bad)
-			msg:SetText("This page could not be built. Please send this text (also in the console) to the addon author:\n\n"
-				.. string.sub(tostring(err), 1, 900))
+local function SearchQuery(search)
+	return string.Trim(search:GetValue() or "")
+end
+
+-- a broken page says so (and how to report it) instead of staying blank
+local function ShowPageError(scroll, id, err)
+	ErrorNoHalt("[IK Foot] menu page '" .. tostring(id) .. "' failed: " .. tostring(err) .. "\n")
+	scroll:Clear()
+	local msg = vgui.Create("DLabel", scroll)
+	msg:Dock(TOP)
+	msg:SetTall(260)
+	msg:SetWrap(true)
+	msg:SetContentAlignment(7)
+	msg:SetFont("IKFoot.Small")
+	msg:SetTextColor(C.bad)
+	msg:SetText("This page could not be built. Please send this text (also in the console) to the addon author:\n\n"
+		.. string.sub(tostring(err), 1, 900))
+end
+
+-- view = { current = page id, search = text entry, scroll = scroll panel }
+local function ShowPage(view, id)
+	view.current = id
+	lastPage = id
+	local scroll = view.scroll
+	scroll:Clear()
+	local query = SearchQuery(view.search)
+	local ok, err = xpcall(function()
+		if query ~= "" then
+			Build.search(scroll, nil, query)
+			return
 		end
-		scroll:InvalidateLayout()
+		for _, page in ipairs(PAGES) do
+			if page.id == id then
+				local builder = Build[id] or CategoryPage
+				if builder == CategoryPage then CategoryPage(page, scroll) else builder(scroll, page) end
+			end
+		end
+	end, debug.traceback)
+	if not ok then ShowPageError(scroll, id, err) end
+	scroll:InvalidateLayout()
+end
+
+local function AddNavButton(side, view, page)
+	local nav = vgui.Create("DButton", side)
+	nav:Dock(TOP)
+	nav:DockMargin(0, 0, 0, 4)
+	nav:SetTall(34)
+	nav:SetText("")
+	nav.Paint = function(self, pw, ph)
+		local active = view.current == page.id and SearchQuery(view.search) == ""
+		if active then
+			draw.RoundedBox(7, 0, 0, pw, ph, C.accentSoft)
+			draw.RoundedBox(2, 0, 8, 3, ph - 16, C.accent)
+		elseif self:IsHovered() then
+			draw.RoundedBox(7, 0, 0, pw, ph, C.row)
+		end
+		surface.SetMaterial(Icon(page.icon))
+		surface.SetDrawColor(255, 255, 255, active and 255 or 200)
+		surface.DrawTexturedRect(12, ph * 0.5 - 8, 16, 16)
+		draw.SimpleText(page.title, "IKFoot.Body", 38, ph * 0.5, active and C.text or C.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		return true
 	end
+	nav.DoClick = function()
+		if SearchQuery(view.search) ~= "" then
+			-- SetValue does nothing while the box has keyboard focus
+			view.search:KillFocus()
+			view.search:SetValue("")
+		end
+		ShowPage(view, page.id)
+		surface.PlaySound("garrysmod/ui_click.wav")
+	end
+	return nav
+end
+
+local function CreateGUI()
+	if IsValid(PANEL) then PANEL:Remove() end
+	local frame = NewFrame()
+	PANEL = frame
+	BuildHeader(frame)
+	local side = BuildSidebar(frame)
+	local search, scroll = BuildBody(frame)
+
+	local view = { current = lastPage, search = search, scroll = scroll }
 	-- not "Rebuild": that is DScrollPanel's own method, the one that sizes
 	-- its canvas to the content. replacing it left every page 24 px tall
-	scroll.ikRefresh = function() Show(current) end
-	search.OnValueChange = function() Show(current) end
+	scroll.ikRefresh = function() ShowPage(view, view.current) end
+	search.OnValueChange = function() ShowPage(view, view.current) end
+	for _, page in ipairs(PAGES) do AddNavButton(side, view, page) end
 
-	for _, page in ipairs(PAGES) do
-		local nav = vgui.Create("DButton", side)
-		nav:Dock(TOP)
-		nav:DockMargin(0, 0, 0, 4)
-		nav:SetTall(34)
-		nav:SetText("")
-		nav.Paint = function(self, pw, ph)
-			local active = current == page.id and string.Trim(search:GetValue() or "") == ""
-			if active then
-				draw.RoundedBox(7, 0, 0, pw, ph, C.accentSoft)
-				draw.RoundedBox(2, 0, 8, 3, ph - 16, C.accent)
-			elseif self:IsHovered() then
-				draw.RoundedBox(7, 0, 0, pw, ph, C.row)
-			end
-			surface.SetMaterial(Icon(page.icon))
-			surface.SetDrawColor(255, 255, 255, active and 255 or 200)
-			surface.DrawTexturedRect(12, ph * 0.5 - 8, 16, 16)
-			draw.SimpleText(page.title, "IKFoot.Body", 38, ph * 0.5, active and C.text or C.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-			return true
-		end
-		nav.DoClick = function()
-			if string.Trim(search:GetValue() or "") ~= "" then
-				-- SetValue does nothing while the box has keyboard focus
-				search:KillFocus()
-				search:SetValue("")
-			end
-			Show(page.id)
-			surface.PlaySound("garrysmod/ui_click.wav")
-		end
-	end
-
-	Show(current)
+	ShowPage(view, view.current)
 	return frame
 end
 

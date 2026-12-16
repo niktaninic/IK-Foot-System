@@ -135,88 +135,75 @@ local function RunIK(ply, bones, params)
 	return result
 end
 
-local function ProcessPlayer(ply)
-	-- respawned: remove our offsets through the blend layer and start the ik
-	-- state fresh. the old hard reset zeroed every leg bone outright (other
-	-- addons' manipulations too) and forgot the model, which re-ran the auto
-	-- configuration and its chat message on every respawn
+-- respawned: remove our offsets through the blend layer and start the ik
+-- state fresh. the old hard reset zeroed every leg bone outright (other
+-- addons' manipulations too) and forgot the model, which re-ran the auto
+-- configuration and its chat message on every respawn. false: not this frame
+local function CheckAlive(ply)
 	local alive = ply:Alive()
 	if ply.IKWasAlive == false and alive then
 		RT.Apply.ResetPlayer(ply)
 		ply.IKWasAlive = alive
-		return
+		return false
 	end
 	ply.IKWasAlive = alive
 	if not alive then
 		Deactivate(ply)
-		return
+		return false
 	end
+	return true
+end
 
-	-- other players: skipped entirely (not even their bone set is built) when
-	-- this client turned that off or they are too far away to see the feet
-	local lodStride = 1
-	if ply ~= LocalPlayer() then
-		local cv = RT.ClientCVars
-		local maxDist = cv.max_distance:GetFloat()
-		local distSqr = ply:GetPos():DistToSqr(EyePos())
-		if not cv.others:GetBool() or distSqr > maxDist * maxDist then
-			Deactivate(ply)
-			return
+-- other players: skipped entirely (not even their bone set is built) when
+-- this client turned that off or they are too far away to see the feet.
+-- returns the lod stride, nil when the player gets no ik
+local function CheckDistance(ply)
+	if ply == LocalPlayer() then return 1 end
+	local cv = RT.ClientCVars
+	local maxDist = cv.max_distance:GetFloat()
+	local distSqr = ply:GetPos():DistToSqr(EyePos())
+	if not cv.others:GetBool() or distSqr > maxDist * maxDist then
+		Deactivate(ply)
+		return nil
+	end
+	return LodStride(distSqr)
+end
+
+-- lod: a far player keeps last frame's offsets on its bones (they stay on
+-- the entity until we change them, on top of the new animation) and skips
+-- the whole read-solve-apply, both bone setups included. nobody counts
+-- toes at 40 metres. true: skip this frame
+local function LodSkips(ply, lodStride)
+	if lodStride <= 1 or not ply.IKActive then return false end
+	local skipped = ply.IKLodSkipped or 0
+	if skipped + 1 >= lodStride or RealTime() - (ply.IKLodLastRun or 0) >= LOD_MAX_INTERVAL then return false end
+	ply.IKLodSkipped = skipped + 1
+	if Perf.on then Perf.LodSkip() end
+	return true
+end
+
+-- your model changed: measure it and announce the auto configuration
+local function WatchModelSwap(ply, params)
+	if ply ~= LocalPlayer() then return end
+	local currentModel = ply:GetModel()
+	if ply.IKLastKnownModel == currentModel then return end
+	local hadModel = ply.IKLastKnownModel ~= nil
+	ply.IKLastKnownModel = currentModel
+	if not params.auto_model_detect then return end
+	timer.Simple(hadModel and 0.15 or 1, function()
+		if IsValid(ply) and ply:GetModel() == currentModel then
+			IKFoot.AutoApplyModelSettings(ply)
 		end
-		lodStride = LodStride(distSqr)
-	end
+	end)
+end
 
-	-- gave up on this model (see HandleFailure): plain animation until the
-	-- model changes. our offsets were already removed when it gave up
-	if ply.IKGaveUpModel then
-		if ply.IKGaveUpModel == ply:GetModel() then return end
-		ply.IKGaveUpModel = nil
-	end
-
-	local bones = RT.GetIKBones(ply)
-	local params = RT.GetParams(ply)
-
-	if not params.enabled or not bones.valid or not RT.CanManipulateBones(ply) then
-		Deactivate(ply, bones)
-		return
-	end
-
-	-- lod: a far player keeps last frame's offsets on its bones (they stay on
-	-- the entity until we change them, on top of the new animation) and skips
-	-- the whole read-solve-apply, both bone setups included. nobody counts
-	-- toes at 40 metres
-	if lodStride > 1 and ply.IKActive then
-		local skipped = ply.IKLodSkipped or 0
-		if skipped + 1 < lodStride and RealTime() - (ply.IKLodLastRun or 0) < LOD_MAX_INTERVAL then
-			ply.IKLodSkipped = skipped + 1
-			if Perf.on then Perf.LodSkip() end
-			return
-		end
-	end
-
-	-- detect model swap and announce the auto configuration
-	if ply == LocalPlayer() then
-		local currentModel = ply:GetModel()
-		if ply.IKLastKnownModel ~= currentModel then
-			local hadModel = ply.IKLastKnownModel ~= nil
-			ply.IKLastKnownModel = currentModel
-			if params.auto_model_detect then
-				timer.Simple(hadModel and 0.15 or 1, function()
-					if IsValid(ply) and ply:GetModel() == currentModel then
-						IKFoot.AutoApplyModelSettings(ply)
-					end
-				end)
-			end
-		end
-	end
-
-	-- read the clean animated pose: remove our offsets and rebuild the bones.
-	-- yes, that makes two bone setups per player per frame (this one and the
-	-- draw's). it is the price of reading the pose without our own ik in it:
-	-- reading it WITH the ik and subtracting is what the pac bug in
-	-- cl_ik_foot_context.lua looked like (ik computed on top of itself,
-	-- jittering feet). if a full server shows up in the profiler, the honest
-	-- fix is a distance lod for other players, not skipping this
+-- read the clean animated pose: remove our offsets and rebuild the bones.
+-- yes, that makes two bone setups per player per frame (this one and the
+-- draw's). it is the price of reading the pose without our own ik in it:
+-- reading it WITH the ik and subtracting is what the pac bug in
+-- ik_blend.lua looked like (ik computed on top of itself, jittering feet).
+-- ik_foot_perf shows what it costs on a real server
+local function ReadCleanPose(ply, bones)
 	local t0 = Perf.on and Perf.Now()
 	RT.Apply.StripIKFromBones(ply, bones)
 	local t1 = Perf.on and Perf.Now()
@@ -227,44 +214,74 @@ local function ProcessPlayer(ply)
 		Perf.Add("setup", Perf.Now() - t1)
 		Perf.Run()
 	end
+end
 
+local function OnError(ply, bones, err)
+	ReportError(ply, err)
+	if RT.Diag then RT.Diag.Event(ply, "process_error", nil, { error = tostring(err), fails = (ply.IKFailCount or 0) + 1 }) end
+	-- same as "no skeleton" below: no offsets on the bones, so say so, or a
+	-- lod player would "keep" offsets that are not there. the error may have
+	-- come half way through ApplyResult with some bones already set: those
+	-- come off first, a flag of nil must mean nothing is left
+	pcall(RT.Apply.StripIKFromBones, ply, bones)
+	ply.IKActive = nil
+	HandleFailure(ply, bones, 5, true)
+end
+
+local function OnNoSkeleton(ply, bones)
+	-- skeleton came back empty. probably still loading
+	if RT.Diag then RT.Diag.Event(ply, "no_skeleton", nil, { fails = (ply.IKFailCount or 0) + 1 }) end
+	HandleFailure(ply, bones, 6, false)
+	-- the strip above already took our offsets off and nothing was put
+	-- back: say so, or the lod would "keep" offsets that are not there
+	ply.IKActive = nil
+end
+
+local function OnResult(ply, result)
+	ply.IKActive = true
+	ply.IKFailCount = 0
+	ply.IKLodLastRun = RealTime()
+	ply.IKResult = result
+	ply.IKResultFrame = FrameNumber()
+	if RT.Diag then RT.Diag.OnResult(ply, result) end
+end
+
+local function ProcessPlayer(ply)
+	if not CheckAlive(ply) then return end
+	local lodStride = CheckDistance(ply)
+	if not lodStride then return end
+
+	-- gave up on this model (see HandleFailure): plain animation until the
+	-- model changes. our offsets were already removed when it gave up
+	if ply.IKGaveUpModel then
+		if ply.IKGaveUpModel == ply:GetModel() then return end
+		ply.IKGaveUpModel = nil
+	end
+
+	local bones = RT.GetIKBones(ply)
+	local params = RT.GetParams(ply)
+	if not params.enabled or not bones.valid or not RT.CanManipulateBones(ply) then
+		Deactivate(ply, bones)
+		return
+	end
+	if LodSkips(ply, lodStride) then return end
+	WatchModelSwap(ply, params)
+
+	ReadCleanPose(ply, bones)
 	local ok, errOrResult = pcall(RunIK, ply, bones, params)
 	-- Calculate has read it by now: the frames it has to cover in one go
 	ply.IKLodSkipped = 0
-
 	-- the bones were set up without our manipulations; force the draw that
 	-- follows this hook to set them up again so the ik shows up THIS frame
 	if ply.InvalidateBoneCache then ply:InvalidateBoneCache() end
 
 	if not ok then
-		ReportError(ply, errOrResult)
-		if RT.Diag then RT.Diag.Event(ply, "process_error", nil, { error = tostring(errOrResult), fails = (ply.IKFailCount or 0) + 1 }) end
-		-- same as "no skeleton" below: no offsets on the bones, so say so, or a
-		-- lod player would "keep" offsets that are not there. the error may
-		-- have come half way through ApplyResult with some bones already set:
-		-- those come off first, a flag of nil must mean nothing is left
-		pcall(RT.Apply.StripIKFromBones, ply, bones)
-		ply.IKActive = nil
-		HandleFailure(ply, bones, 5, true)
-		return
+		OnError(ply, bones, errOrResult)
+	elseif not errOrResult then
+		OnNoSkeleton(ply, bones)
+	else
+		OnResult(ply, errOrResult)
 	end
-
-	if not errOrResult then
-		-- skeleton came back empty. probably still loading
-		if RT.Diag then RT.Diag.Event(ply, "no_skeleton", nil, { fails = (ply.IKFailCount or 0) + 1 }) end
-		HandleFailure(ply, bones, 6, false)
-		-- the strip above already took our offsets off and nothing was put
-		-- back: say so, or the lod would "keep" offsets that are not there
-		ply.IKActive = nil
-		return
-	end
-
-	ply.IKActive = true
-	ply.IKFailCount = 0
-	ply.IKLodLastRun = RealTime()
-	ply.IKResult = errOrResult
-	ply.IKResultFrame = FrameNumber()
-	if RT.Diag then RT.Diag.OnResult(ply, errOrResult) end
 end
 
 -- PrePlayerDraw instead of PostPlayerDraw: the old hook computed the ik after
