@@ -5,13 +5,11 @@ local RT = IKFoot.Runtime
 local Diag = RT.Diag
 local Data = RT.Data
 
--- diagnostics, part 2: files (ik_foot_dump, ik_foot_capture) and the console
+-- diagnostics, part 2: the dump file (ik_foot_dump) and the console
 -- report (ik_foot_diag) with its list of likely causes
 local R = Diag.lib.R
 local V = Diag.lib.V
 local Plain = Diag.lib.Plain
-local CAPTURE_RATE = Diag.lib.CAPTURE_RATE
-local CAPTURE_MAX_SECONDS = Diag.lib.CAPTURE_MAX_SECONDS
 local ERR_ENGINE = Diag.lib.ERR_ENGINE
 local ERR_FOLLOWER = Diag.lib.ERR_FOLLOWER
 
@@ -109,43 +107,6 @@ function Diag.Dump(ply)
 	if name then
 		MsgC(Color(100, 255, 100), "[IK Foot] ", Color(255, 255, 255),
 			string.format("dump written: garrysmod/data/%s (%d KB, %d history samples, %d events)\n", name, math.ceil(size / 1024), #Diag.history, #Diag.events))
-	end
-	return name
-end
-
-function Diag.StartCapture(seconds, detail)
-	local ply = LocalPlayer()
-	if not IsValid(ply) then return end
-	if Diag.capture then Diag.StopCapture("restart") end
-	seconds = math.Clamp(tonumber(seconds) or 10, 1, CAPTURE_MAX_SECONDS)
-	Diag.capture = {
-		startedAt = RealTime(), stopAt = RealTime() + seconds, seconds = seconds,
-		samples = {}, events = {}, detail = detail and true or false,
-		header = Header(ply), params = ParamsTable(ply), bones = BonesTable(ply, Data(ply).bones),
-	}
-	MsgC(Color(100, 255, 100), "[IK Foot] ", Color(255, 255, 255),
-		string.format("capturing %d s at %d Hz%s... (ik_foot_capture_stop to end early)\n", seconds, CAPTURE_RATE, detail and " with detail" or ""))
-end
-
-function Diag.StopCapture(why)
-	local cap = Diag.capture
-	if not cap then
-		MsgC(Color(255, 180, 80), "[IK Foot] no capture running\n")
-		return
-	end
-	Diag.capture = nil
-	local data = cap.header
-	data.capture_seconds = R(RealTime() - cap.startedAt, 2)
-	data.stopped_by = why or "command"
-	data.params = cap.params
-	data.bones = cap.bones
-	data.samples = cap.samples
-	data.events = cap.events
-	data.stats = Plain(Diag.stats)
-	local name, size = WriteJSON("capture", data)
-	if name then
-		MsgC(Color(100, 255, 100), "[IK Foot] ", Color(255, 255, 255),
-			string.format("capture written: garrysmod/data/%s (%d samples, %d events, %d KB)\n", name, #cap.samples, #cap.events, math.ceil(size / 1024)))
 	end
 	return name
 end
@@ -267,12 +228,8 @@ function Diag.Report(ply)
 	else
 		for _, s in ipairs(suspects) do Line(warn, "  - " .. s) end
 	end
-	Line(grey, "full data: ik_foot_dump   recording: ik_foot_capture 10")
+	Line(grey, "full data, with the last ~10 s: ik_foot_dump")
 end
 
 concommand.Add("ik_foot_diag", function() Diag.Report(LocalPlayer()) end, nil, "IK Foot: print a short diagnostic report")
 concommand.Add("ik_foot_dump", function() Diag.Dump(LocalPlayer()) end, nil, "IK Foot: write the full ik state to data/ik_foot/dump_*.json")
-concommand.Add("ik_foot_capture", function(_, _, args)
-	Diag.StartCapture(args[1], args[2] == "detail")
-end, nil, "IK Foot: record ik samples for N seconds (default 10, max 60). add 'detail' for manipulation and trace data")
-concommand.Add("ik_foot_capture_stop", function() Diag.StopCapture("command") end, nil, "IK Foot: stop and save the running capture")

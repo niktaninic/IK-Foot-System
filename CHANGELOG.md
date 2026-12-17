@@ -4,6 +4,8 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Removed `ik_foot_capture` / `ik_foot_capture_stop` and the recording buttons: `ik_foot_dump` already keeps
+  ~10 s of history and the seconds around serious events, which covers bug reports.
 - Code comments explain why the code is the way it is now; the stories of what it used to do live in
   this changelog and the commit messages.
 - Big files split by job: the controller into `ik_frame` / `ik_feet` / `ik_body` / `ik_controller`, the

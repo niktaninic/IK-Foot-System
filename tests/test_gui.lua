@@ -237,7 +237,7 @@ function ply:GetModel() return "models/player/kleiner.mdl" end
 function ply:Alive() return true end
 function LocalPlayer() return ply end
 IKFoot.Runtime = { CanManipulateBones = function() return true end,
-  Diag = { events = { { kind = "replant", side = "left", t = 0.5, t_last = 0.6 } }, capture = { stopAt = 5 } } }
+  Diag = { events = { { kind = "replant", side = "left", t = 0.5, t_last = 0.6 } } } }
 local measured, autoApplied, hardReset = 0, 0, 0
 IKFoot.MeasureModel = function() measured = measured + 1
   return { leg_length = 0 }, nil, { model = "models/player/kleiner.mdl", legLength = 39, upperLegLength = 19.5,
@@ -347,9 +347,7 @@ end
 
 check("diag report button", ran("ik_foot_diag"))
 check("dump button", ran("ik_foot_dump"))
-check("capture button", ran("ik_foot_capture 10"))
-check("capture detail button", ran("ik_foot_capture 10 detail"))
-check("capture stop button", ran("ik_foot_capture_stop"))
+check("no recording buttons left", not ran("ik_foot_capture 10") and not ran("ik_foot_capture_stop"))
 check("measure button", measured > 0)
 check("re-detect button", autoApplied > 0)
 check("reset character button", hardReset > 0)

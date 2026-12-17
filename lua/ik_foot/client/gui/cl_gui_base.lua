@@ -96,7 +96,7 @@ local CLIENT_SPECS = {
 	diag_history = { cvar = "ik_foot_diag_history", type = "bool", default = true,
 		label = "Keep diagnostic history", help = "Keeps the last ~10 s of your IK data for ik_foot_dump. Cheap, your character only." },
 	diag_print = { cvar = "ik_foot_diag_print", type = "bool", default = true,
-		label = "Print events to the console", help = "While the overlay is on or a recording runs, unusual events are printed (rate limited)." },
+		label = "Print events to the console", help = "While the overlay is on, unusual events are printed (rate limited)." },
 }
 
 local function CvarValue(spec)

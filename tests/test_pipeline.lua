@@ -455,7 +455,7 @@ check("incident recorded", incident and incident.kind == "replant", incident and
 check("incident keeps the history before it", incident and #incident.before > 10, incident and #incident.before)
 check("incident keeps the history after it", incident and #incident.after > 5, incident and #incident.after)
 
--- commands: report, dump, capture
+-- commands: report, dump
 -- measuring the first look at your model: prints, changes nothing
 do
   local realPrint, realMsgC, out = print, MsgC, {}
@@ -494,12 +494,6 @@ commands["ik_foot_dump"]()
 local dumpName = next(FILES)
 check("dump written", dumpName ~= nil)
 DUMP_JSON = dumpName and FILES[dumpName]
-FILES = {}
-commands["ik_foot_capture"](nil, nil, { "1" })
-for _ = 1, 75 do Frame() end
-local capName = next(FILES)
-check("capture auto saved", capName ~= nil)
-CAPTURE_JSON = capName and FILES[capName]
 
 -- settings arrive over the network (the server forwards each player's own
 -- values to everyone): nan must not get through, inf clamps

@@ -18,8 +18,6 @@ if not IKFoot or not IKFoot.Runtime then return end
 -- commands:
 --   ik_foot_diag                 short report + likely causes
 --   ik_foot_dump                 full state to data/ik_foot/dump_*.json
---   ik_foot_capture [seconds]    record samples (30 Hz) to data/ik_foot/capture_*.json
---   ik_foot_capture_stop         stop and save the running capture
 --   ik_foot_debug 0/1/2          overlay off / basic / detailed
 
 local RT = IKFoot.Runtime
@@ -31,14 +29,11 @@ local HISTORY_RATE = 15          -- Hz, always-on cheap history for the local pl
 local HISTORY_SIZE = 150         -- ~10 s
 local EVENT_SIZE = 300
 local PRINT_INTERVAL = 2         -- s, per event kind+side+bone
-local CAPTURE_RATE = 30          -- Hz
-local CAPTURE_MAX_SECONDS = 60
-local CAPTURE_MAX_SAMPLES = CAPTURE_RATE * CAPTURE_MAX_SECONDS
 local ERR_ENGINE = 1.5           -- units: solver vs engine mismatch worth an event
 local ERR_FOLLOWER = 1.5
 
 local cvHistory = CreateClientConVar("ik_foot_diag_history", "1", true, false, "Keep ~10 s of IK samples for ik_foot_dump (cheap, local player only)")
-local cvPrint = CreateClientConVar("ik_foot_diag_print", "1", true, false, "Print rate-limited IK events to the console while ik_foot_debug > 0 or a capture runs")
+local cvPrint = CreateClientConVar("ik_foot_diag_print", "1", true, false, "Print rate-limited IK events to the console while ik_foot_debug > 0")
 
 Diag.events = Diag.events or {}
 Diag.history = Diag.history or {}
@@ -179,13 +174,9 @@ function Diag.Event(ply, kind, side, values, key)
 			Diag.openIncident = { record = incident, untilT = now + INCIDENT_AFTER }
 			PushRing(Diag.incidents, incident, INCIDENT_SIZE)
 		end
-		if Diag.capture then
-			local ev = Diag.capture.events
-			if #ev < 2000 then ev[#ev + 1] = e end
-		end
 	end
 
-	if cvPrint:GetBool() and (Level() > 0 or Diag.capture) then
+	if cvPrint:GetBool() and Level() > 0 then
 		if now - (Diag.lastPrint[key] or -math.huge) >= PRINT_INTERVAL then
 			local extra = Diag.suppressed[key] and Diag.suppressed[key] > 0 and string.format(" (+%d similar)", Diag.suppressed[key]) or ""
 			MsgC(Color(255, 180, 80), "[IK Foot] ", Color(220, 220, 220),
@@ -396,16 +387,6 @@ function Diag.OnResult(ply, res)
 		Diag.needReadback = true
 		Diag.pendingHistory = true
 	end
-	local cap = Diag.capture
-	if cap then
-		if now >= cap.stopAt or #cap.samples >= CAPTURE_MAX_SAMPLES then
-			Diag.StopCapture("time")
-		elseif now - (cap.last or -math.huge) >= 1 / CAPTURE_RATE then
-			cap.last = now
-			Diag.needReadback = true
-			Diag.pendingCapture = true
-		end
-	end
 	if Level() > 0 then Diag.needReadback = true end
 end
 
@@ -472,11 +453,6 @@ function Diag.Readback(ply)
 			end
 		end
 	end
-	if Diag.pendingCapture and Diag.capture then
-		Diag.pendingCapture = false
-		local s = Diag.BuildSample(ply, Level() >= 2 or Diag.capture.detail)
-		if s then Diag.capture.samples[#Diag.capture.samples + 1] = s end
-	end
 end
 
 -- for ik_diag_report.lua and ik_diag_overlay.lua
@@ -485,7 +461,5 @@ Diag.lib.Level = Level
 Diag.lib.R = R
 Diag.lib.V = V
 Diag.lib.Plain = Plain
-Diag.lib.CAPTURE_RATE = CAPTURE_RATE
-Diag.lib.CAPTURE_MAX_SECONDS = CAPTURE_MAX_SECONDS
 Diag.lib.ERR_ENGINE = ERR_ENGINE
 Diag.lib.ERR_FOLLOWER = ERR_FOLLOWER
