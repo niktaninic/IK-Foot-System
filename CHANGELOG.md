@@ -4,6 +4,9 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Big files split by job: the controller into `ik_frame` / `ik_feet` / `ik_body` / `ik_controller`, the
+  stair stepper into `ik_stairs`, diagnostics into `ik_diag` / `ik_diag_report` / `ik_diag_overlay`. No file
+  is over ~540 lines now. Same code, identical test output.
 - Player settings travel as one `net` message per change instead of ~25 networked variables per player. The
   server keeps everybody's settings, relays a change to the other players only when something changed, and
   hands a new client everybody's settings once its Lua is running. Clients keep them by UserID and forget

@@ -250,7 +250,7 @@ end
 
 -- load the real client runtime
 dofile(ROOT .. "/lua/ik_foot/shared/sh_ik_foot_config.lua")
-for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua", "ik_bones.lua", "ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_stairs.lua", "ik_frame.lua", "ik_feet.lua", "ik_body.lua", "ik_controller.lua", "ik_apply.lua", "ik_diag.lua", "ik_perf.lua", "cl_ik_foot_hooks.lua" }) do
+for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua", "ik_bones.lua", "ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_stairs.lua", "ik_frame.lua", "ik_feet.lua", "ik_body.lua", "ik_controller.lua", "ik_apply.lua", "ik_diag.lua", "ik_diag_report.lua", "ik_diag_overlay.lua", "ik_perf.lua", "cl_ik_foot_hooks.lua" }) do
   dofile(ROOT .. "/lua/ik_foot/client/runtime/" .. f)
 end
 local RT = IKFoot.Runtime

@@ -188,18 +188,24 @@ lua/ik_foot/shared/sh_ik_foot_config.lua   settings: defaults, ranges, labels
 lua/ik_foot/server/sv_ik_foot_sync.lua     relays player settings
 lua/ik_foot/client/cl_ik_foot_sync.lua     sends your settings
 lua/ik_foot/client/runtime/
-  cl_ik_foot_context.lua   runtime table, cvars, per-player params
+  cl_ik_foot_context.lua   runtime table, per-player data (RT.Data), cvars, params
   ik_blend.lua             bone blend layer: adds / removes only our share (PAC aware)
   ik_profile.lua           model analysis: mesh, bind pose, bodygroups, disk cache
   ik_bones.lua             bone detection, bone set per player, model measuring, resets
-  cl_ik_foot_hooks.lua     per-frame pipeline (strip, read pose, solve, apply)
   ik_ground.lua            ground traces, contact, stair scan
-  ik_state.lua             per-player state, foot locks, stair stepper
-  ik_controller.lua        targets, body height, foot alignment
   ik_solver.lua            analytical two-bone leg IK
+  ik_state.lua             per-player state, foot locks, springs, ankle height learning
+  ik_stairs.lua            stair scan scheduling and the stair stepper
+  ik_frame.lua             controller 1: helpers, start of the frame, ankle height
+  ik_feet.lua              controller 2: ground under each foot, stepper, per-foot drop
+  ik_body.lua              controller 3: body height, leg solve, followers, lean
+  ik_controller.lua        controller: Calculate, the phases in order
   ik_apply.lua             writes the result to the bones
-  ik_diag.lua              overlay, events, history, report, dump, capture
+  ik_diag.lua              diagnostics: events, history, samples, engine read back
+  ik_diag_report.lua       ik_foot_diag, ik_foot_dump, ik_foot_capture
+  ik_diag_overlay.lua      debug overlay and hud
   ik_perf.lua              ik_foot_perf: per-stage timing on a live server
+  cl_ik_foot_hooks.lua     per-frame pipeline (strip, read pose, solve, apply)
 ```
 
 The runtime can be tested without the game: `pip install lupa`, then `python3 tests/run.py`.
