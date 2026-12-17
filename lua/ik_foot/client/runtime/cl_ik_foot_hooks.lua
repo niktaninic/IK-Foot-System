@@ -321,12 +321,13 @@ end)
 hook.Add("PostDrawTranslucentRenderables", "IKFoot_Debug3D", function(depth, skybox)
 	if depth or skybox then return end
 	local debugCvar = RT.CVars and RT.CVars.debug
-	if not debugCvar or debugCvar:GetInt() <= 0 then return end
+	if not RT.Diag or not debugCvar or debugCvar:GetInt() <= 0 then return end
 	local frame = FrameNumber()
 	for _, ply in ipairs(player.GetAll()) do
+		local pd = IsValid(ply) and ply.IKFoot
 		-- a lod player is solved every few frames: its result stays drawn
-		if IsValid(ply) and Data(ply).result and Data(ply).active and (Data(ply).resultFrame or 0) >= frame - LOD_MAX_STRIDE then
-			RT.Controller.DrawDebug(ply, Data(ply).result)
+		if pd and pd.result and pd.active and (pd.resultFrame or 0) >= frame - LOD_MAX_STRIDE then
+			RT.Diag.DrawDebug(ply, pd.result)
 		end
 	end
 end)

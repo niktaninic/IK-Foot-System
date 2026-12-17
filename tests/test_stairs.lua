@@ -67,7 +67,7 @@ RT.Colors = {}
 RT.Data = function(ply) ply.IKFoot = ply.IKFoot or {} return ply.IKFoot end
 RT.GetSoleCorrection = function() return 0 end
 RT.GetExpectedRestHeight = function() return EXPECTED_REST end
-for _, f in ipairs({"ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_controller.lua"}) do
+for _, f in ipairs({"ik_ground.lua", "ik_solver.lua", "ik_state.lua", "ik_frame.lua", "ik_feet.lua", "ik_body.lua", "ik_controller.lua"}) do
   dofile(ROOT.."/lua/ik_foot/client/runtime/"..f)
 end
 
