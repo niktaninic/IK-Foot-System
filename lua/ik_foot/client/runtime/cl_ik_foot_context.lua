@@ -72,6 +72,14 @@ do
 	end
 end
 
+-- what the server relayed for another player (cl_ik_foot_sync.lua), or nil
+local function RemoteValue(ply, key)
+	local remote = IKFoot.RemoteConfig
+	local config = remote and isfunction(ply.UserID) and remote[ply:UserID()]
+	if config == nil then return nil end
+	return config[key]
+end
+
 function RT.GetIKParam(ply, key)
 	local entry = IKFoot.Config.byKey[key]
 	if ply == LocalPlayer() then
@@ -83,8 +91,10 @@ function RT.GetIKParam(ply, key)
 	if isbool(default) then default = default and 1 or 0 end
 	-- not networked (see IKFoot.Config.synced): another player's is the default
 	if entry and entry.localOnly then return default end
-	local value = ply:GetNWFloat(IKFoot.Config.NWName(key), default)
-	-- another player's settings come from the server: never trust the range
+	local value = RemoteValue(ply, key)
+	if value == nil then return default end
+	if isbool(value) then value = value and 1 or 0 end
+	-- another player's settings come over the network: never trust the range
 	return entry and IKFoot.Config.ClampNumber(entry, value) or value
 end
 
@@ -95,8 +105,10 @@ function RT.GetIKParamBool(ply, key)
 		if not cvar then return entry and entry.default and true or false end
 		return cvar:GetBool()
 	end
-	-- default to the config default until the server has networked a value
-	return ply:GetNWBool(IKFoot.Config.NWName(key), entry and entry.default and true or false)
+	-- the config default until the server has relayed this player's settings
+	local value = RemoteValue(ply, key)
+	if isbool(value) then return value end
+	return entry and entry.default and true or false
 end
 
 -- all params for one player. reading ~40 cvars / networked floats (each a

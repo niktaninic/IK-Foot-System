@@ -177,8 +177,7 @@ function ply:GetCycle() return (now * 1.3) % 1 end
 function ply:GetPlaybackRate() return 1 end
 function ply:GetHull() return Vector(-16, -16, 0), Vector(16, 16, 72) end
 function ply:GetHullDuck() return Vector(-16, -16, 0), Vector(16, 16, 36) end
-function ply:GetNWFloat(_, d) return d end
-function ply:GetNWBool(_, d) return d end
+function ply:UserID() return 7 end
 function LocalPlayer() return ply end
 player = { GetAll = function() return { ply } end }
 
@@ -508,11 +507,18 @@ local smoothing = IKFoot.Config.byKey.smoothing
 local nanValue = IKFoot.Config.ClampNumber(smoothing, 0 / 0)
 check("nan setting falls back to its default", nanValue == smoothing.default, nanValue)
 check("inf setting clamps to max", IKFoot.Config.ClampNumber(smoothing, math.huge) == smoothing.max)
-local other = setmetatable({ GetNWFloat = function() return 0 / 0 end }, { __index = ply })
+-- another player (UserID 7 seen from another client): relayed values are
+-- range checked again on use, unknown players get the defaults
+local other = setmetatable({}, { __index = ply })
+IKFoot.RemoteConfig = { [7] = { smoothing = 0 / 0 } }
 local remote = RT.GetIKParam(other, "smoothing")
 check("another player's nan setting", remote == smoothing.default, remote)
-local far = setmetatable({ GetNWFloat = function() return 1e9 end }, { __index = ply })
-check("another player's out of range setting", RT.GetIKParam(far, "smoothing") == smoothing.max, RT.GetIKParam(far, "smoothing"))
+IKFoot.RemoteConfig = { [7] = { smoothing = 1e9 } }
+check("another player's out of range setting", RT.GetIKParam(other, "smoothing") == smoothing.max, RT.GetIKParam(other, "smoothing"))
+IKFoot.RemoteConfig = { [7] = { smoothing = 30, stair_stepper = false } }
+check("another player's relayed setting", RT.GetIKParam(other, "smoothing") == 30 and RT.GetIKParamBool(other, "stair_stepper") == false)
+IKFoot.RemoteConfig = {}
+check("unknown player: defaults", RT.GetIKParam(other, "smoothing") == smoothing.default and RT.GetIKParamBool(other, "stair_stepper") == true)
 -- a solver that keeps throwing: the escalation has to reach the hard reset
 -- and the error has to reach the console without the debug overlay, once.
 -- at 10 fps: ResetPlayer wiped the fail counter, and below ~20 fps the reset

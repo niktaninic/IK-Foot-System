@@ -90,10 +90,6 @@ for _, entry in ipairs(IKFoot.Config.entries) do
 	entry.scaled = string.find(entry.desc, "(ref)", 1, true) ~= nil
 end
 
-function IKFoot.Config.NWName(key)
-	return "IK_" .. key
-end
-
 function IKFoot.Config.ClampNumber(entry, value)
 	value = tonumber(value)
 	-- nan passes straight through math.Clamp. it can come from a broken cvar

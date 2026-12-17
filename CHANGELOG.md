@@ -4,6 +4,10 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Player settings travel as one `net` message per change instead of ~25 networked variables per player. The
+  server keeps everybody's settings, relays a change to the other players only when something changed, and
+  hands a new client everybody's settings once its Lua is running. Clients keep them by UserID and forget
+  players who leave. Values are range checked on the server and again on use. Sync protocol 4.
 - Everything the IK keeps per player is in one table, `ply.IKFoot` (`RT.Data(ply)`), instead of 21 separate
   `ply.IK*` fields on the entity that another addon could collide with.
 - Code layout: the settings menu (1140 lines in one file) is split into `lua/ik_foot/client/gui/`
