@@ -4,14 +4,14 @@ if not IKFoot or not IKFoot.Runtime then return end
 -- =====================================================================
 -- ik_foot_perf [seconds]: what the ik costs on THIS client right now
 -- =====================================================================
--- "two bone setups per player per frame" is a guess until somebody stands
--- on a full server and measures it. this does that: for a few seconds every
--- player the ik touches is timed per stage, then a report goes to the
--- console. off (the default) it costs one boolean check per stage.
+-- for a few seconds every player the ik touches is timed per stage, then a
+-- report goes to the console: the cost of the ik on a real server, two bone
+-- setups per player per frame included. off (the default) it costs one
+-- boolean check per stage.
 --
--- what can not be measured from lua: the engine's own bone setup for the
+-- what can't be measured from lua: the engine's own bone setup for the
 -- draw. it does the same work as "our bone setup" below, so count that line
--- twice for the full price of a player.
+-- twice for the full price of a player. yes, twice. that's the job
 
 local RT = IKFoot.Runtime
 RT.Perf = RT.Perf or {}

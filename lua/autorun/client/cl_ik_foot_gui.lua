@@ -230,7 +230,7 @@ local function AddNavButton(side, view, page)
 	end
 	nav.DoClick = function()
 		if SearchQuery(view.search) ~= "" then
-			-- SetValue does nothing while the box has keyboard focus
+			-- SetValue does nothing while the box has keyboard focus. derma being derma
 			view.search:KillFocus()
 			view.search:SetValue("")
 		end
@@ -249,8 +249,9 @@ local function CreateGUI()
 	local search, scroll = BuildBody(frame)
 
 	local view = { current = lastPage, search = search, scroll = scroll }
-	-- not "Rebuild": that is DScrollPanel's own method, the one that sizes
-	-- its canvas to the content. replacing it left every page 24 px tall
+	-- not "Rebuild": DScrollPanel already has one and it's the thing that sizes
+	-- the canvas to the content. override it and every page is 24 px tall. ask
+	-- me how I know
 	scroll.ikRefresh = function() ShowPage(view, view.current) end
 	search.OnValueChange = function() ShowPage(view, view.current) end
 	for _, page in ipairs(PAGES) do AddNavButton(side, view, page) end

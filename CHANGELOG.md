@@ -4,6 +4,19 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Removed `ik_foot_capture` / `ik_foot_capture_stop` and the recording buttons: `ik_foot_dump` already keeps
+  ~10 s of history and the seconds around serious events, which covers bug reports.
+- Code comments explain why the code is the way it is now; the stories of what it used to do live in
+  this changelog and the commit messages.
+- Big files split by job: the controller into `ik_frame` / `ik_feet` / `ik_body` / `ik_controller`, the
+  stair stepper into `ik_stairs`, diagnostics into `ik_diag` / `ik_diag_report` / `ik_diag_overlay`. No file
+  is over ~540 lines now. Same code, identical test output.
+- Player settings travel as one `net` message per change instead of ~25 networked variables per player. The
+  server keeps everybody's settings, relays a change to the other players only when something changed, and
+  hands a new client everybody's settings once its Lua is running. Clients keep them by UserID and forget
+  players who leave. Values are range checked on the server and again on use. Sync protocol 4.
+- Everything the IK keeps per player is in one table, `ply.IKFoot` (`RT.Data(ply)`), instead of 21 separate
+  `ply.IK*` fields on the entity that another addon could collide with.
 - Code layout: the settings menu (1140 lines in one file) is split into `lua/ik_foot/client/gui/`
   (base, controls, pages) plus the window; `CreateGUI`, `BuildBoneSet` and `ProcessPlayer` are built from
   named steps. Behaviour unchanged, the test output is identical before and after.

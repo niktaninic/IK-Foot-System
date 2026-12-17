@@ -2,14 +2,14 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 
 -- =====================================================================
 -- bone detection
 -- =====================================================================
--- the old version assumed bone 0 is the body root and moved EVERY bone with
--- parent == -1 together with it. on models with extra bones (hair roots,
--- helper/ik/attachment bones, bones merged in from $includemodel) that meant
--- moving things that should never be touched. now:
+-- bone 0 is not always the body root, and not every bone with parent == -1
+-- belongs to the body: models ship hair roots, helper / ik / attachment
+-- bones, stuff merged in from $includemodel and god knows what else. so:
 --   * the body root is the topmost ancestor of the thigh bones
 --   * extra roots only follow the body if mesh vertices are actually skinned
 --     to them (or their children) and they are not obvious helper bones
@@ -129,7 +129,7 @@ local function FindBodyBones(ply, bones)
 	bones.pelvis = LookupFirst(ply, BONE_NAMES.pelvis)
 	bones.leanBone = LookupFirst(ply, BONE_NAMES.spine)
 
-	-- body root = topmost ancestor of the legs. NOT blindly bone 0
+	-- body root = topmost ancestor of the legs. NOT blindly bone 0, bone 0 lies
 	local root = bones.lThigh
 	for _ = 1, 256 do
 		local parent = ply:GetBoneParent(root)
@@ -146,7 +146,8 @@ end
 
 -- extra root bones that must follow the body drop: a root counts as
 -- "visible" if it or any bone under it is skinned. without weight data we
--- cant tell hair from helpers, so they are left alone
+-- can't tell hair from helpers, so they are left alone. when in doubt,
+-- don't move it
 local function FindAuxRoots(ply, root, mesh, count)
 	local auxRoots = {}
 	if not mesh.hasWeights then return auxRoots end
@@ -237,7 +238,8 @@ local function JudgeCandidate(ply, f, bone, centre)
 	elseif d[side] >= radius then
 		entry.verdict = "too_far"
 	elseif d[other] < math.huge and d[side] > 0.6 * d[other] then
-		-- about as close to both feet: skirt hem, coat tail, hair
+		-- about as close to both feet: skirt hem, coat tail, hair. whatever it
+		-- is, it's not a shoe
 		entry.verdict = "ambiguous_side"
 	elseif anchor and anchorSide ~= side then
 		entry.verdict = "other_leg"
@@ -265,8 +267,9 @@ end
 -- foot followers: geometry skinned around a foot (shoes, socks, heels,
 -- anklets) to bones that do NOT inherit the foot's motion. some models hang
 -- those bones off the pelvis or the calf; the animation keeps them on the
--- foot, but when the ik moves the foot they would be left behind (shoes
--- floating under the stairs). they get the same transform the foot gets.
+-- foot, but when the ik moves the foot they are left behind (shoes hovering
+-- under the stairs on their own, very spooky). they get the same transform
+-- the foot gets.
 -- a model-level follower that was taken for an extra root leaves auxRoots
 local function FindFollowers(ply, bones, mesh, auxRoots, count)
 	local followers, analysis = {}, {}
@@ -333,8 +336,8 @@ local NAMED_KEYS = { "root", "pelvis", "leanBone", "lThigh", "lCalf", "lFoot", "
 
 local function BuildBoneSet(ply, model, body)
 	-- boneCount first: GetIKBones keeps a set while model and bone count match,
-	-- also a set for a model without usable legs. it was only filled in for
-	-- valid sets, so those were rebuilt (all bones searched by name) every frame
+	-- also the (invalid) set of a model without usable legs, which would
+	-- otherwise be searched for by name every frame
 	local bones = { model = model, body = body or 0, valid = false, boneCount = ply:GetBoneCount() or 0 }
 	if not FindLegChains(ply, bones) then return bones end
 	FindBodyBones(ply, bones)
@@ -376,9 +379,10 @@ local PENDING = { valid = false, pending = true }
 RT.PENDING_BONES = PENDING
 
 function RT.GetIKBones(ply)
+	local pd = Data(ply)
 	local model = ply:GetModel()
 	local body = RT.Profile.BodyValue(ply)
-	local bones = ply.IKBones
+	local bones = pd.bones
 	-- an outfit change (bodygroups) counts like a model change: other shoes
 	-- may hang on other bones
 	if bones and bones.model == model and bones.body == body and bones.boneCount == (ply:GetBoneCount() or 0) then return bones end
@@ -388,8 +392,8 @@ function RT.GetIKBones(ply)
 		-- its turn comes later. the old set's offsets still have to go now
 		if bones and RT.Apply and RT.Apply.StripIKFromBones then RT.Apply.StripIKFromBones(ply, bones) end
 		if bones then
-			ply.IKBones = nil
-			ply.IKBlendState = nil
+			pd.bones = nil
+			pd.blend = nil
 			if RT.State then RT.State.Reset(ply) end
 		end
 		return PENDING
@@ -401,12 +405,12 @@ function RT.GetIKBones(ply)
 		RT.Apply.StripIKFromBones(ply, bones)
 	end
 	if bones then
-		ply.IKBlendState = nil
+		pd.blend = nil
 		if RT.State then RT.State.Reset(ply) end
 	end
 
 	bones = BuildBoneSet(ply, model, body)
-	ply.IKBones = bones
+	pd.bones = bones
 	if fresh and RT.Profile.Preload(model, body, bones.boneCount) then nextAnalysis = RealTime() + ANALYSIS_GAP end
 	return bones
 end
@@ -446,8 +450,8 @@ function IKFoot.MeasureModel(ply)
 	local mesh = bones.profile.mesh
 	local soleCorrection = RT.GetSoleCorrection(bones.profile, modelScale)
 
-	-- every model-specific value is derived at runtime now, so the
-	-- suggestion is simply "auto" for those cvars
+	-- every model-specific value is derived at runtime, so the suggestion is
+	-- simply "auto" for those cvars
 	local suggested = {
 		leg_length = 0,
 		sole_offset = 0,
@@ -473,7 +477,8 @@ function IKFoot.MeasureModel(ply)
 	return suggested, nil, info
 end
 
--- auto applies settings on model change. without this everything looks wrong after playermodel swap
+-- auto applies settings on model change: every playermodel is a special
+-- snowflake and the previous one's numbers are wrong for it
 function IKFoot.AutoApplyModelSettings(ply)
 	if not IsValid(ply) or ply ~= LocalPlayer() then return end
 
@@ -502,9 +507,10 @@ end
 
 -- by hand: also a second chance for a player the ik gave up on
 local function ForgetGiveUp(ply)
-	ply.IKGaveUpModel = nil
-	ply.IKHardResets = nil
-	ply.IKFailCount = nil
+	local pd = Data(ply)
+	pd.gaveUpModel = nil
+	pd.hardResets = nil
+	pd.failCount = nil
 end
 
 function IKFoot.HardReset(ply)

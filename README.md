@@ -16,7 +16,7 @@ stairs are walked one tread at a time, the body follows the terrain.
   per-model mesh analysis (sole height, shoes on odd bones, bodygroups), cached on disk
 - Zero-latency pose (computed in PrePlayerDraw, once per frame), PAC3 compatible (additive bone blending)
 - Other players get the IK with their own settings; distance limit and LOD for full servers
-- Settings menu with styles and presets, debug overlay, reports and recordings for bug reports
+- Settings menu with styles and presets, debug overlay, reports for bug reports
 
 ## Installation
 
@@ -39,7 +39,7 @@ stairs are walked one tread at a time, the body follows the terrain.
   `ik_foot_lod_distance` (beyond it other players are solved every 2nd frame, every 3rd at twice the
   distance, at most every 4th; default 1000, 0 = always every frame).
 - **Presets** - save, load and delete your own setups (`data/ik_foot_presets.txt`).
-- **Diagnostics** - live status, the overlay, buttons for the report, dump and recordings.
+- **Diagnostics** - live status, the overlay, buttons for the report and the dump.
 
 ## Console variables
 
@@ -111,7 +111,7 @@ Values marked *(ref)* are in reference-skeleton units (45 unit leg) and scale wi
 | `ik_foot_max_distance` | 3000 | 300-10000 | Other players further away than this get no IK |
 | `ik_foot_lod_distance` | 1000 | 0-5000 | Other players further away are solved every 2nd frame (3rd at 2x, 4th at 3x, never more than 0.1 s apart); 0 = every frame |
 | `ik_foot_diag_history` | 1 | 0-1 | Keep a cheap rolling history for reports |
-| `ik_foot_diag_print` | 1 | 0-1 | Print event lines while the overlay or a recording is on |
+| `ik_foot_diag_print` | 1 | 0-1 | Print event lines while the overlay is on |
 
 ## Commands
 
@@ -123,8 +123,6 @@ Values marked *(ref)* are in reference-skeleton units (45 unit leg) and scale wi
 | `ik_foot_perf [seconds]` | Time the IK on every player for a few seconds (default 10) and print where the time goes: offsets, bone setup, solve, apply, LOD skips, the most expensive players |
 | `ik_foot_diag` | Short report in the console: model, measurements, limits, recent events, likely causes |
 | `ik_foot_dump` | Full state to `garrysmod/data/ik_foot/dump_<date>.json` |
-| `ik_foot_capture [seconds] [detail]` | Record up to 60 s at 30 Hz to `data/ik_foot/capture_<date>.json` |
-| `ik_foot_capture_stop` | Stop a recording early and save it |
 
 ## Diagnostics
 
@@ -134,8 +132,6 @@ All commands only observe; running them does not change the IK state.
   with their engine error, rejected candidates near the feet, recent events, and a list of likely causes.
 - `ik_foot_dump` - full state to `garrysmod/data/ik_foot/dump_<date>.json` (config, bone set, follower
   verdicts, current detailed sample, ~10 s history, events).
-- `ik_foot_capture [seconds] [detail]` - record samples at 30 Hz (max 60 s) to `data/ik_foot/capture_<date>.json`;
-  `ik_foot_capture_stop` saves early.
 - `ik_foot_debug 0/1/2` - overlay off / basic / detailed. Colours: gray = animated foot, yellow = target,
   green = IK result (leg lines), magenta = engine read back, cyan = ground contact, orange = knee direction.
 - `ik_foot_diag_history 0/1` (default 1) - cheap always-on history for the local player.
@@ -165,8 +161,7 @@ On an unusual model set `ik_foot_leg_length` to its real leg length.
 `ik_foot 0`, change the player model and back, `ik_foot 1`.
 
 **Reporting a bug.** Run `ik_foot_dump` right after it happens and attach the file. Serious events keep
-~10 s of history before them (`incidents`), so the dump still shows what went wrong. A short
-`ik_foot_capture 10` while reproducing helps even more.
+~10 s of history before them (`incidents`), so the dump still shows what went wrong.
 
 ## Known limitations
 
@@ -188,18 +183,24 @@ lua/ik_foot/shared/sh_ik_foot_config.lua   settings: defaults, ranges, labels
 lua/ik_foot/server/sv_ik_foot_sync.lua     relays player settings
 lua/ik_foot/client/cl_ik_foot_sync.lua     sends your settings
 lua/ik_foot/client/runtime/
-  cl_ik_foot_context.lua   runtime table, cvars, per-player params
+  cl_ik_foot_context.lua   runtime table, per-player data (RT.Data), cvars, params
   ik_blend.lua             bone blend layer: adds / removes only our share (PAC aware)
   ik_profile.lua           model analysis: mesh, bind pose, bodygroups, disk cache
   ik_bones.lua             bone detection, bone set per player, model measuring, resets
-  cl_ik_foot_hooks.lua     per-frame pipeline (strip, read pose, solve, apply)
   ik_ground.lua            ground traces, contact, stair scan
-  ik_state.lua             per-player state, foot locks, stair stepper
-  ik_controller.lua        targets, body height, foot alignment
   ik_solver.lua            analytical two-bone leg IK
+  ik_state.lua             per-player state, foot locks, springs, ankle height learning
+  ik_stairs.lua            stair scan scheduling and the stair stepper
+  ik_frame.lua             controller 1: helpers, start of the frame, ankle height
+  ik_feet.lua              controller 2: ground under each foot, stepper, per-foot drop
+  ik_body.lua              controller 3: body height, leg solve, followers, lean
+  ik_controller.lua        controller: Calculate, the phases in order
   ik_apply.lua             writes the result to the bones
-  ik_diag.lua              overlay, events, history, report, dump, capture
+  ik_diag.lua              diagnostics: events, history, samples, engine read back
+  ik_diag_report.lua       ik_foot_diag, ik_foot_dump
+  ik_diag_overlay.lua      debug overlay and hud
   ik_perf.lua              ik_foot_perf: per-stage timing on a live server
+  cl_ik_foot_hooks.lua     per-frame pipeline (strip, read pose, solve, apply)
 ```
 
 The runtime can be tested without the game: `pip install lupa`, then `python3 tests/run.py`.

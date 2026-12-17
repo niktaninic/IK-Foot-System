@@ -227,17 +227,17 @@ end
 cvars.ik_foot_others, cvars.ik_foot_max_distance, cvars.ik_foot_lod_distance = "1", "3000", "1000"
 cvars.ik_foot_diag_history, cvars.ik_foot_diag_print = "1", "1"
 
-local ply = {
-  IKBones = { valid = true, boneCount = 60, followers = { {}, {} }, auxRoots = { 1 } },
-  IKResultFrame = 100,
-  IKResult = { bodyDrop = 2.5, debug = { restInfo = { value = 3.1, expected = 3.0 }, dropLimiter = "stair_line",
+local ply = { IKFoot = {
+  bones = { valid = true, boneCount = 60, followers = { {}, {} }, auxRoots = { 1 } },
+  resultFrame = 100,
+  result = { bodyDrop = 2.5, debug = { restInfo = { value = 3.1, expected = 3.0 }, dropLimiter = "stair_line",
     stairMode = true, stairBlend = 1, treadsPerStep = 1, measuredLeg = 39, modelScale = 0.87, velocity2D = 90 } },
-}
+} }
 function ply:GetModel() return "models/player/kleiner.mdl" end
 function ply:Alive() return true end
 function LocalPlayer() return ply end
 IKFoot.Runtime = { CanManipulateBones = function() return true end,
-  Diag = { events = { { kind = "replant", side = "left", t = 0.5, t_last = 0.6 } }, capture = { stopAt = 5 } } }
+  Diag = { events = { { kind = "replant", side = "left", t = 0.5, t_last = 0.6 } } } }
 local measured, autoApplied, hardReset = 0, 0, 0
 IKFoot.MeasureModel = function() measured = measured + 1
   return { leg_length = 0 }, nil, { model = "models/player/kleiner.mdl", legLength = 39, upperLegLength = 19.5,
@@ -347,9 +347,7 @@ end
 
 check("diag report button", ran("ik_foot_diag"))
 check("dump button", ran("ik_foot_dump"))
-check("capture button", ran("ik_foot_capture 10"))
-check("capture detail button", ran("ik_foot_capture 10 detail"))
-check("capture stop button", ran("ik_foot_capture_stop"))
+check("no recording buttons left", not ran("ik_foot_capture 10") and not ran("ik_foot_capture_stop"))
 check("measure button", measured > 0)
 check("re-detect button", autoApplied > 0)
 check("reset character button", hardReset > 0)

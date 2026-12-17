@@ -169,14 +169,14 @@ for setup in ("SPEED=60", "SPEED=90", "SPEED=200", "SPEED=400", "SPEED=90; DIR=-
         expect(setup, "feet replanted after resuming", r.replants == 0, r.replants)
 
 # full pipeline on the fake engine, with and without pac (parts on our bones),
-# overlay paths enabled; dump and capture must be valid json
+# overlay paths enabled; the dump must be valid json
 for setup in ("", "WITH_PAC=true", 'WITH_PAC=true; PAC_THIGH_PART={p=15,y=10,r=0}', 'DEBUG_LEVEL="2"', "SPEED=0"):
     print("--- pipeline", setup)
     sys.stdout.flush()
     lua = lupa.LuaRuntime()
     lua.execute('ROOT = %r; %s' % (ROOT, setup))
     lua.execute('dofile(ROOT .. "/tests/test_pipeline.lua")')
-    for name in ("DUMP_JSON", "CAPTURE_JSON"):
+    for name in ("DUMP_JSON",):
         data = lua.globals()[name]
         try:
             json.loads(data)

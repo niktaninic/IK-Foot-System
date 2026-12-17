@@ -4,11 +4,19 @@ if not IKFoot or not IKFoot.Config then return end
 local lastConfigSync = 0
 local lastSignature = nil
 local lastSendTime = 0
--- the server silently drops updates that arrive too fast, so resend now and
--- then even if nothing changed or the two sides could stay out of sync
+-- the server drops updates that come in too fast and tells nobody, so resend
+-- every few seconds anyway. cheap insurance against both sides quietly
+-- believing different things
 local RESEND_INTERVAL = 5
 local configUpdateMessageName = "IKFoot_ConfigUpdate"
-local configProtocolVersion = 3 -- must match sv_ik_foot_sync.lua
+local broadcastMessageName = "IKFoot_ConfigBroadcast"
+local configProtocolVersion = 4 -- must match sv_ik_foot_sync.lua
+
+-- other players' settings as the server relays them, keyed by UserID: their
+-- entity may not even exist on this client yet when the packet shows up.
+-- source networking, everybody. read by RT.GetIKParam; a player not in here
+-- gets the defaults
+IKFoot.RemoteConfig = IKFoot.RemoteConfig or {}
 
 local function ReadEntryValue(entry)
 	local cvar = GetConVar(entry.cvar)
@@ -67,3 +75,27 @@ hook.Add("Think", "IKFoot_SyncConfigToServer", function()
 	lastSignature = signature
 	lastSendTime = now
 end)
+
+net.Receive(broadcastMessageName, function()
+	if net.ReadUInt(8) ~= configProtocolVersion then return end
+	local synced = IKFoot.Config.synced
+	for _ = 1, net.ReadUInt(8) do
+		local id = net.ReadUInt(32)
+		local config = {}
+		for _, entry in ipairs(synced) do
+			if entry.type == "bool" then
+				config[entry.key] = net.ReadBool()
+			else
+				config[entry.key] = IKFoot.Config.ClampNumber(entry, net.ReadFloat())
+			end
+		end
+		IKFoot.RemoteConfig[id] = config
+	end
+end)
+
+if gameevent and isfunction(gameevent.Listen) then
+	gameevent.Listen("player_disconnect")
+	hook.Add("player_disconnect", "IKFoot_ForgetConfig", function(data)
+		if data and data.userid then IKFoot.RemoteConfig[data.userid] = nil end
+	end)
+end

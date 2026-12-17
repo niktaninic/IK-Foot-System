@@ -42,7 +42,6 @@ Subscribe and play. Works in singleplayer and on servers that have the addon ins
 [*][b]ik_foot_debug 0/1/2[/b] - debug overlay
 [*][b]ik_foot_diag[/b] - short report in the console, with likely causes
 [*][b]ik_foot_dump[/b] - save a full report file for bug reports
-[*][b]ik_foot_capture 10[/b] - record 10 seconds for bug reports
 [/list]
 All settings and their console names are listed on GitHub (link below).
 

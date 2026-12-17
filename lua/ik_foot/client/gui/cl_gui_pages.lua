@@ -240,9 +240,6 @@ function Build.diag(scroll)
 			local e = diag.events and diag.events[#diag.events]
 			lines[#lines + 1] = e and string.format("Last event: %s %s (%.0f s ago)", e.kind, e.side or "", RealTime() - (e.t_last or e.t or 0))
 				or "No unusual events recorded"
-			if diag.capture then
-				lines[#lines + 1] = string.format("Recording: %.0f s left", math.max((diag.capture.stopAt or 0) - RealTime(), 0))
-			end
 		end
 		return lines
 	end, 8)
@@ -258,12 +255,6 @@ function Build.diag(scroll)
 			"icon16/page_white_text.png", "ik_foot_diag: a short summary with likely causes" },
 		{ "Save a dump", C.line, function() RunConsoleCommand("ik_foot_dump") Notify("Dump saved to data/ik_foot/") end,
 			"icon16/disk.png", "ik_foot_dump: everything the IK knows right now plus the last ~10 s" },
-		{ "Record 10 seconds", C.line, function() RunConsoleCommand("ik_foot_capture", "10") Notify("Recording 10 s") end,
-			"icon16/control_play.png", "ik_foot_capture 10: record while you reproduce the problem" },
-		{ "Record 10 s in detail", C.line, function() RunConsoleCommand("ik_foot_capture", "10", "detail") Notify("Recording 10 s in detail") end,
-			"icon16/control_play_blue.png", "ik_foot_capture 10 detail: also bone angles and every ground trace" },
-		{ "Stop recording", C.line, function() RunConsoleCommand("ik_foot_capture_stop") end,
-			"icon16/control_stop.png", "ik_foot_capture_stop: save the running recording now" },
 		{ "Reset character", C.bad, function()
 			local ply = LocalPlayer()
 			if IKFoot.HardReset and IsValid(ply) then IKFoot.HardReset(ply) Notify("IK state and model analysis reset") end
@@ -271,7 +262,7 @@ function Build.diag(scroll)
 	})
 	FitCard(tools)
 
-	SettingsCard(scroll, "Recording", nil, { "diag_history", "diag_print" })
+	SettingsCard(scroll, "History and console", nil, { "diag_history", "diag_print" })
 end
 
 function Build.about(scroll)
@@ -286,7 +277,6 @@ function Build.about(scroll)
 		"ik_foot_debug 0/1/2 - overlay off / basic / detailed",
 		"ik_foot_diag - short report in the console",
 		"ik_foot_dump - save everything to data/ik_foot/",
-		"ik_foot_capture 10 [detail] - record 10 seconds, ik_foot_capture_stop ends early",
 		"ik_foot_hard_reset - forget your model and start fresh",
 		"ik_foot_profile_model [lod|all] - time the first look at your model",
 		"ik_foot_perf 10 - time the ik on every player for 10 seconds",
