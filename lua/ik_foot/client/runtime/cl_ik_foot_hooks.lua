@@ -34,12 +34,12 @@ end
 -- nuclear option. ResetPlayer calls State.Reset, which clears failCount, so
 -- the count is put back after a reset. skip that and below ~20 fps the
 -- reset cooldown ends before the count climbs again, and the ladder never
--- gets past the first rung. that one was fun to find.
+-- gets past the first rung.
 --
 -- the ladder has a top: a hard reset also zeroes other addons' manipulations
--- on those bones, so after MAX_HARD_RESETS we stop, switch the ik off for
--- that player until its model changes (or ik_foot_hard_reset) and go get a
--- coffee. a hard reset counts for HARD_RESET_MEMORY seconds
+-- on those bones, so after MAX_HARD_RESETS the ik is switched off for that
+-- player until its model changes (or ik_foot_hard_reset). a hard reset
+-- counts for HARD_RESET_MEMORY seconds
 local MAX_HARD_RESETS = 3
 local HARD_RESET_MEMORY = 30
 
@@ -55,10 +55,10 @@ local function GiveUp(ply)
 end
 
 -- hardReset: only for real errors. "no skeleton" is a state, not a crash: a
--- model still loading, a sit-anywhere addon parking the player somewhere
--- weird. hard resets would wipe other addons' bones for nothing, and giving
--- up on someone because they sat on a chair is just rude. so: the harmless
--- reset, then keep checking
+-- model still loading, a sit-anywhere addon moving the player away from its
+-- bones. hard resets would wipe other addons' bones for nothing and giving
+-- up would switch the ik off over a player sitting on a chair, so it stops
+-- at the harmless reset and keeps checking
 local function HandleFailure(ply, bones, threshold, hardReset)
 	local pd = Data(ply)
 	local fails = (pd.failCount or 0) + 1
@@ -93,9 +93,8 @@ local function HandleFailure(ply, bones, threshold, hardReset)
 end
 
 -- errors go to the console even without the debug overlay, otherwise the
--- feet just stop working and the bug report says "it broke". every new
--- message once (with a hint), the same one again after a minute, every 5 s
--- with debug on
+-- feet just stop working with no clue why. every new message once (with a
+-- hint), the same one again after a minute, every 5 s with debug on
 local ERROR_REPEAT = 60
 local ERROR_REPEAT_DEBUG = 5
 local errorSeen, errorKinds = {}, 0
@@ -107,7 +106,7 @@ local function ReportError(ply, err)
 	if last and now - last < (debugOn and ERROR_REPEAT_DEBUG or ERROR_REPEAT) then return end
 	local first = last == nil
 	-- a message with an entity index or a number in it is "new" every time.
-	-- capped, or a long session turns this into a memory leak with extra steps
+	-- capped, or the table grows for the whole session
 	if first then
 		errorKinds = errorKinds + 1
 		if errorKinds > 64 then errorSeen, errorKinds = {}, 1 end
@@ -119,8 +118,7 @@ local function ReportError(ply, err)
 end
 
 -- read the pose, solve, apply. a plain function for pcall: an inline closure
--- is a fresh garbage object per player per frame, and the GC already has
--- enough reasons to hate us
+-- would be a fresh garbage object per player per frame
 local function RunIK(ply, bones, params)
 	local t0 = Perf.on and Perf.Now()
 	local skeleton = RT.Apply.BuildSkeleton(ply, bones)
@@ -137,8 +135,8 @@ local function RunIK(ply, bones, params)
 end
 
 -- respawned: take our offsets off through the blend layer and start fresh.
--- NOT a hard reset: that also nukes other addons' bones and forgets the
--- model, i.e. auto config plus chat spam on every single respawn.
+-- NOT a hard reset: that also zeroes other addons' bones and forgets the
+-- model, i.e. auto config and its chat message on every respawn.
 -- false: not this frame
 local function CheckAlive(ply)
 	local pd = Data(ply)
@@ -173,8 +171,7 @@ end
 
 -- lod: a far player keeps last frame's offsets (they stay on the entity
 -- until we touch them, on top of the new animation) and skips the whole
--- read-solve-apply, both bone setups included. from that far away nobody is
--- counting toes. true: skip this frame
+-- read-solve-apply, both bone setups included. true: skip this frame
 local function LodSkips(ply, lodStride)
 	local pd = Data(ply)
 	if lodStride <= 1 or not pd.active then return false end
@@ -290,9 +287,9 @@ local function ProcessPlayer(ply)
 end
 
 -- PrePlayerDraw: the ik has to be on the bones BEFORE this frame's draw,
--- otherwise every pose is a frame late and the feet trail behind at speed
--- like they're on a leash. runs once per frame even when the player gets
--- drawn several times (mirrors, water reflections)
+-- otherwise every pose is a frame late and the feet trail behind at speed.
+-- runs once per frame even when the player gets drawn several times
+-- (mirrors, water reflections)
 hook.Add("PrePlayerDraw", "IKFoot_PrePlayerDraw", function(ply)
 	if not IsValid(ply) then return end
 	local frame = FrameNumber()

@@ -9,7 +9,7 @@ local Data = RT.Data
 -- =====================================================================
 -- bone 0 is not always the body root, and not every bone with parent == -1
 -- belongs to the body: models ship hair roots, helper / ik / attachment
--- bones, stuff merged in from $includemodel and god knows what else. so:
+-- bones, bones merged in from $includemodel. so:
 --   * the body root is the topmost ancestor of the thigh bones
 --   * extra roots only follow the body if mesh vertices are actually skinned
 --     to them (or their children) and they are not obvious helper bones
@@ -146,8 +146,7 @@ end
 
 -- extra root bones that must follow the body drop: a root counts as
 -- "visible" if it or any bone under it is skinned. without weight data we
--- can't tell hair from helpers, so they are left alone. when in doubt,
--- don't move it
+-- can't tell hair from helpers, so they are left alone
 local function FindAuxRoots(ply, root, mesh, count)
 	local auxRoots = {}
 	if not mesh.hasWeights then return auxRoots end
@@ -238,8 +237,7 @@ local function JudgeCandidate(ply, f, bone, centre)
 	elseif d[side] >= radius then
 		entry.verdict = "too_far"
 	elseif d[other] < math.huge and d[side] > 0.6 * d[other] then
-		-- about as close to both feet: skirt hem, coat tail, hair. whatever it
-		-- is, it's not a shoe
+		-- about as close to both feet: skirt hem, coat tail, hair
 		entry.verdict = "ambiguous_side"
 	elseif anchor and anchorSide ~= side then
 		entry.verdict = "other_leg"
@@ -268,8 +266,7 @@ end
 -- anklets) to bones that do NOT inherit the foot's motion. some models hang
 -- those bones off the pelvis or the calf; the animation keeps them on the
 -- foot, but when the ik moves the foot they are left behind (shoes hovering
--- under the stairs on their own, very spooky). they get the same transform
--- the foot gets.
+-- under the stairs on their own). they get the same transform the foot gets.
 -- a model-level follower that was taken for an extra root leaves auxRoots
 local function FindFollowers(ply, bones, mesh, auxRoots, count)
 	local followers, analysis = {}, {}
@@ -477,8 +474,8 @@ function IKFoot.MeasureModel(ply)
 	return suggested, nil, info
 end
 
--- auto applies settings on model change: every playermodel is a special
--- snowflake and the previous one's numbers are wrong for it
+-- auto applies settings on model change: the previous model's numbers are
+-- wrong for the new one
 function IKFoot.AutoApplyModelSettings(ply)
 	if not IsValid(ply) or ply ~= LocalPlayer() then return end
 

@@ -11,7 +11,7 @@ if not IKFoot or not IKFoot.Runtime then return end
 --
 -- what can't be measured from lua: the engine's own bone setup for the
 -- draw. it does the same work as "our bone setup" below, so count that line
--- twice for the full price of a player. yes, twice. that's the job
+-- twice for the full price of a player
 
 local RT = IKFoot.Runtime
 RT.Perf = RT.Perf or {}

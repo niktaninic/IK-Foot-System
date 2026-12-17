@@ -74,8 +74,7 @@ end
 
 function State.HardReset(ply)
 	local pd = Data(ply)
-	-- nuclear wipe: everything, bone set and model included. the "have you
-	-- tried turning it off and on again" of this addon
+	-- nuclear wipe: everything, bone set and model included
 	State.Reset(ply)
 	pd.bones = nil
 	pd.lastKnownModel = nil
@@ -248,8 +247,7 @@ function State.ConsumeOriginJump(runtimeState, origin, vel, dt, onGround, scale)
 	return jump, teleport
 end
 
--- critically damped spring (same formula as unity's SmoothDamp, no point
--- reinventing that wheel at 4 am)
+-- critically damped spring (same formula as unity's SmoothDamp)
 function State.Spring(current, velocity, target, smoothTime, dt)
 	if not (IsFiniteNumber(current) and IsFiniteNumber(velocity) and IsFiniteNumber(target)) then
 		return IsFiniteNumber(target) and target or 0, 0

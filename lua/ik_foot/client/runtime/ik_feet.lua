@@ -156,7 +156,7 @@ end
 -- ground offset per foot. ground more than a stair step below the player is
 -- either the way down a staircase or a drop-off: a foot over a ledge or a
 -- gap. reaching for a drop-off crouches the body to its limit with the leg
--- still dangling into the void; such a foot keeps its animated height instead,
+-- still dangling in the air; such a foot keeps its animated height instead,
 -- like the player standing on the edge it physically stands on. the two are
 -- told apart by walking the ground from where the player stands to the foot
 -- (SteppedDown above)

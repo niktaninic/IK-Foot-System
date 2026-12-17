@@ -51,7 +51,7 @@ end
 
 -- stairs: the body follows the staircase itself, not the feet. the foot
 -- requirements change in jumps whenever a foot lifts off or lands; follow
--- them and the body hiccups its way up. the profile under the hips averaged
+-- them and the body moves in bursts. the profile under the hips averaged
 -- over one tread depth is a straight ramp through the tread centres; the
 -- body rides that ramp, crouched as far as the feet turned out to need
 -- (taken at once, forgotten slowly, so after the first step the reach limit
@@ -151,8 +151,7 @@ local function UpdateBodyDrop(c)
 		end
 
 		-- don't crouch so low that the higher foot's knee would have to fold shut.
-		-- when both can't be had, the supporting (lower) foot wins. knees don't
-		-- negotiate
+		-- when both can't be had, the supporting (lower) foot wins
 		local foldLimit = math.min(maxL, maxR)
 		if desired > math.max(foldLimit, reachDrop) then
 			desired = math.max(foldLimit, reachDrop)

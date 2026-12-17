@@ -230,7 +230,7 @@ local function AddNavButton(side, view, page)
 	end
 	nav.DoClick = function()
 		if SearchQuery(view.search) ~= "" then
-			-- SetValue does nothing while the box has keyboard focus. derma being derma
+			-- SetValue does nothing while the box has keyboard focus
 			view.search:KillFocus()
 			view.search:SetValue("")
 		end

@@ -19,8 +19,7 @@ local SWING_MAX_TIME = 0.45
 -- =====================================================================
 -- a proper stair gait: feet alternate and each foot lands on a real tread,
 -- `treadsPerStep` treads ahead of the other foot. the walk animation's own
--- stride covers 2-4 treads, so follow it and your character takes stairs
--- like a mountain goat.
+-- stride covers 2-4 treads, so following it skips stairs.
 
 -- a scan is 41 traces, so it runs only as often as needed: near steps every
 -- SCAN_INTERVAL or 6 units of motion; over smooth ground once the player is
@@ -482,7 +481,7 @@ function State.UpdateStepper(runtimeState, data)
 
 	-- sprinting: there is no believable one-foot-per-stair gait at that speed.
 	-- blend the legs back to the animation (which still gets the per-foot
-	-- height correction) and pretend nothing happened
+	-- height correction)
 	local cadenceNeeded = data.speed / (maxTreads * depth)
 	stepper.tooFast = cadenceNeeded > maxCadence * (stepper.tooFast and 1.25 or 1.4)
 	if stepper.tooFast then active = false end

@@ -1,6 +1,6 @@
--- single loader, under a name nobody else will ship. a generic
--- lua/autorun/init.lua gets silently stomped by the first other addon that
--- had the same brilliant idea
+-- single loader, under a name nobody else will ship: a generic
+-- lua/autorun/init.lua gets silently overridden by any other addon that
+-- ships the same path
 AddCSLuaFile()
 AddCSLuaFile("autorun/client/cl_ik_foot_gui.lua")
 AddCSLuaFile("ik_foot/client/gui/cl_gui_base.lua")

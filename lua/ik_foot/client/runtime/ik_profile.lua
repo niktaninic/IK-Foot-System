@@ -167,9 +167,9 @@ end
 -- coats that live in a bodygroup (outfit choices) must be in the analysis,
 -- or their bones are never found as foot followers.
 --
--- gmod has no getter for an entity's combined "body" value and the wiki is
--- dead silent on how util.GetModelMeshes' bodygroupMask is built, so this is
--- an educated guess: the source engine's own encoding (studio.cpp, m_nBody).
+-- gmod has no getter for an entity's combined "body" value and the wiki does
+-- not say how util.GetModelMeshes' bodygroupMask is built, so this is the
+-- source engine's own encoding (studio.cpp, m_nBody).
 -- every bodygroup adds value * base, where base is the product of the option
 -- counts of the groups before it. ik_foot_profile_model prints the vertex
 -- counts for mask 0 and for your bodygroups, so the guess can be checked.
@@ -206,9 +206,9 @@ RT.ProfileKey = ProfileKey
 -- chewed through again. the result is tiny (a few numbers per bone), so it
 -- goes to disk, keyed by model path, .mdl file size (a workshop update
 -- changes it) and bone count. bump ANALYSIS_VERSION whenever AnalyzeMesh /
--- ReadBindAnkles start computing something else, or enjoy debugging a stale
--- cache. plain numbers and arrays only: I don't trust vectors or numeric
--- keys to survive a json round trip, and neither should you
+-- ReadBindAnkles start computing something else, or old files get read as
+-- new ones. plain numbers and arrays only: vectors and numeric keys don't
+-- reliably survive a json round trip
 
 -- 2: one file per model AND bodygroup combination
 local ANALYSIS_VERSION = 2
