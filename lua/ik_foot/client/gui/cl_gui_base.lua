@@ -14,8 +14,8 @@ local function Data(ply) return ply.IKFoot or NO_DATA end
 -- settings menu: ik_foot_menu, !ikfoot / /ikfoot, spawn menu > Utilities
 -- =====================================================================
 -- every control reads its cvar when it's drawn, so the menu always shows
--- what is actually set (console, presets, auto config) and nobody has to
--- remember to refresh anything. nobody including me
+-- what is actually set (console, presets, auto config) without anybody
+-- having to remember to refresh it
 
 local OPEN_MENU_NET = "IKFoot_OpenMenu"
 local PRESET_FILE = "ik_foot_presets.txt"
@@ -262,8 +262,8 @@ local function CurrentSettings()
 	return settings
 end
 
--- only the addon's own cvars. a preset is a json file anybody can edit, it
--- does not get to run sv_cheats 1 on your behalf
+-- only the addon's own cvars: a preset is a json file anybody can edit, it
+-- must not be able to set anything else
 local function ApplySettings(settings)
 	for name, value in pairs(settings) do
 		local entry = OWN_CVARS[name]
@@ -296,8 +296,8 @@ local function IKStatus()
 	local cv = GetConVar("ik_foot")
 	if cv and not cv:GetBool() then return "off", "Turned off" end
 	if not ply:Alive() then return "warn", "Paused while dead" end
-	-- the ik gave up on this model (the console has the gory details). checked
-	-- before "not drawn", or that's what you'd see and go hunt the wrong bug
+	-- the ik gave up on this model (details in the console). checked before
+	-- "not drawn", which would otherwise show and point at the wrong problem
 	if Data(ply).gaveUpModel and Data(ply).gaveUpModel == ply:GetModel() then
 		return "bad", "Stopped after repeated errors - Reset character to retry"
 	end

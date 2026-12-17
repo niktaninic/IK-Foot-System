@@ -39,8 +39,8 @@ for _, entry in ipairs(IKFoot.Config.entries) do
 	local default = entry.default
 	if entry.type == "bool" then default = default and 1 or 0 end
 	-- not userinfo: the values already reach the server via IKFoot_ConfigUpdate,
-	-- userinfo would just ship every change twice for fun. min/max make the
-	-- engine clamp whatever gets typed into the console at 3 am
+	-- userinfo would ship every change twice. min/max make the engine clamp
+	-- whatever gets typed into the console
 	RT.CVars[entry.key] = CreateClientConVar(entry.cvar, tostring(default), true, false, entry.desc, entry.min, entry.max)
 end
 
@@ -55,8 +55,8 @@ RT.ClientCVars.lod_distance = CreateClientConVar("ik_foot_lod_distance", "1000",
 	"Other players further away than this get the IK every 2nd frame, every 3rd at twice the distance... (0 = always every frame)", 0, 5000)
 
 -- one-time migration. older versions stored model-specific values in cvars
--- (leg length, double-scaled drops etc) that mean something else now. reset
--- them once and never speak of it again
+-- (leg length, double-scaled drops etc) that mean something else now, so
+-- they are reset once
 do
 	local versionCvar = CreateClientConVar("ik_foot_config_version", "0", true, false, "Internal: IK Foot config layout version")
 	if versionCvar:GetInt() < IKFoot.CONFIG_VERSION then

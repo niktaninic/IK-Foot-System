@@ -16,8 +16,8 @@ local Data = RT.Data
 -- its bone parts on top. go through pac's api and our "remove ik, read the
 -- animated pose" step removes nothing until next frame, so the ik computes
 -- on top of its own previous result: jittering feet, folding legs, ankles
--- sinking into the floor. the full horror show. so the delta goes straight
--- onto the entity (works right away) AND is mirrored into pac_boneanim so
+-- sinking into the floor. so the delta goes straight onto the entity (works
+-- right away) AND is mirrored into pac_boneanim so
 -- pac's next reset rebuilds the same thing. it's ugly, it works, don't
 -- touch it.
 
