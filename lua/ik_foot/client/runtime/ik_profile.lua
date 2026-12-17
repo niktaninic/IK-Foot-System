@@ -38,10 +38,9 @@ local function AnalyzeMesh(model, footBones, lod, body)
 	local footMinZ = math.huge
 	local footMinX, footMaxX, footMinY, footMaxY = math.huge, -math.huge, math.huge, -math.huge
 	local footVerts = 0
-	-- candidates for the lowest few units of the mesh. it used to keep a copy
-	-- of EVERY vertex position for a second pass (tens of thousands on a
-	-- detailed playermodel); only the ones that can still end up within
-	-- LOW_BAND of the bottom are kept, the rest is pruned as the bottom drops
+	-- candidates for the lowest few units of the mesh: only vertices that can
+	-- still end up within LOW_BAND of the bottom are kept (not a copy of every
+	-- vertex), the rest is pruned as the bottom drops
 	local LOW_BAND = 4
 	local low, lowCount = {}, 0
 
@@ -164,11 +163,9 @@ end
 -- =====================================================================
 -- bodygroups
 -- =====================================================================
--- the mesh read above used to ask for the model with every bodygroup on its
--- first option. shoes, boots or long coats that live in a bodygroup (common
--- on playermodels with outfit choices) were simply not in the analysis: their
--- bones were never found as foot followers and the shoes stayed behind when
--- the ik moved the feet. now the player's own bodygroups are analysed.
+-- the mesh is read with the player's own bodygroups: shoes, boots or long
+-- coats that live in a bodygroup (outfit choices) must be in the analysis,
+-- or their bones are never found as foot followers.
 --
 -- gmod has no getter for an entity's combined "body" value and the wiki does
 -- not say how util.GetModelMeshes' bodygroupMask is built, so this is the
@@ -176,7 +173,8 @@ end
 -- value * base, where base is the product of the option counts of the groups
 -- before it. ik_foot_profile_model prints the vertex counts for mask 0 and
 -- for your bodygroups. if the engine returns a mesh without any bone weights
--- for a mask, the analysis falls back to mask 0, i.e. to the old behaviour
+-- for a mask, the analysis falls back to mask 0 (every bodygroup on its
+-- first option)
 local function BodyValue(ply)
 	if not (isfunction(ply.GetNumBodyGroups) and isfunction(ply.GetBodygroup) and isfunction(ply.GetBodygroupCount)) then
 		return 0

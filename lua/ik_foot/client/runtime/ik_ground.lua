@@ -37,8 +37,8 @@ local function TraceFilter()
 end
 
 -- visible geometry only. MASK_PLAYERSOLID also hits player clip brushes,
--- which many maps lay over stairs as an invisible ramp: the feet stood on
--- that ramp, up to a whole step above the treads, and the stair scanner saw
+-- which many maps lay over stairs as an invisible ramp: feet would stand on
+-- the ramp, up to a step above the treads, and the stair scanner would see
 -- a smooth slope instead of steps
 local traceData = { mask = MASK_SOLID }
 local traceOut = {}
@@ -132,8 +132,8 @@ function Ground.TraceZ(x, y, startZ, groundDist, soleOffset)
 	return nil
 end
 
--- 5 traces per foot (was 9 hull traces with lua filters). center uses a small
--- hull so it doesnt slip through thin gaps, the rest are lines
+-- 5 traces per foot: the centre uses a small hull so it doesnt slip through
+-- thin gaps, the rest are lines
 function Ground.SampleFoot(footPos, forward, traceStartZ, groundDist, isLeft, scale, soleOffset, maxSurfaceSpeed)
 	local fwd = Vector(forward.x, forward.y, 0)
 	if fwd:LengthSqr() < 0.001 then fwd = Vector(1, 0, 0) else fwd:Normalize() end
@@ -166,9 +166,9 @@ end
 -- planeNormal: how the sole will be tilted (nil = flat). every sample is
 -- carried along that plane to right under the ankle (fallbackPos), so the
 -- heights compare where it matters: on a slope the toe sample is higher than
--- the ground under the ankle only because of the slope (the old flat
--- comparison lifted the foot by that and dropped heel and centre from the
--- cluster), at a curb or a step edge it really is higher
+-- the ground under the ankle only because of the slope (compared flat, it
+-- would lift the foot and push heel and centre out of the cluster), at a
+-- curb or a step edge it really is higher
 function Ground.ResolveContact(samples, fallbackPos, planeNormal)
 	local n = planeNormal or vector_up
 	local nz = math.max(n.z, 0.5)

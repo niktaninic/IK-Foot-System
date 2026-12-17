@@ -18,17 +18,14 @@ local SWING_MAX_TIME = 0.45
 -- stair stepper
 -- =====================================================================
 -- a proper stair gait: feet alternate and each foot lands on a real tread,
--- `treadsPerStep` treads ahead of the other foot. the old stepper only moved
--- the point where the ground was traced, the visible foot still followed
--- the walk cycle whose stride covers 2-4 treads - that was the long standing
--- "climbs several steps at once" bug.
+-- `treadsPerStep` treads ahead of the other foot. the walk animation's own
+-- stride covers 2-4 treads, so following it skips stairs.
 
--- a scan is 41 traces. it used to run every 0.12 s (and every 6 units) also
--- while standing still or walking on flat ground, which doubled the traces
--- per frame. now: near steps it stays as fresh as before; over smooth ground
--- it looks again once the player got as close to the end of the scanned
--- window as still leaves the stepper time to blend in (~0.2 s) before
--- stairs found there, or after a second (doors, props)
+-- a scan is 41 traces, so it runs only as often as needed: near steps every
+-- SCAN_INTERVAL or 6 units of motion; over smooth ground once the player is
+-- as close to the end of the scanned window as still leaves the stepper time
+-- to blend in (~0.2 s) before stairs found there, or after a second (doors,
+-- props)
 function State.UpdateStairScan(runtimeState, now, origin, dir, scale, params, enabled, speed)
 	local stairs = runtimeState.stairs
 	if not enabled then
@@ -76,11 +73,10 @@ end
 
 -- preferS: where along the stairs the foot wants to be (a foot that already
 -- stands on this tread: seeding, re-planting, settling under the hips). it
--- stays there, only kept a foot's length off the tread's real edges. the old
--- code used the "near the edge we came from" rule for these too, and on the
--- floor before the stairs the start of that long tread is just where the
--- scan window begins: both feet were seeded 20 units behind the body and the
--- body crouched 5 units on flat ground to keep them in reach
+-- stays there, only kept a foot's length off the tread's real edges. the
+-- "near the edge we came from" rule is only for stepping onto a tread: on the
+-- floor before the stairs that edge is just where the scan window begins,
+-- far behind the body
 -- bodyAside: how far the body is off the scanned line sideways right now;
 -- placements are relative to the body, not to where the scan was taken
 local function PlacementOnTread(scan, tread, lateral, right, footLen, preferS, bodyAside)
@@ -117,7 +113,7 @@ end
 -- one call: pick treads per step, blend in/out, (re)seed planted feet,
 -- maybe start a gait step or a settle step, advance the swings. the helpers
 -- below share a small per-call table `k` (data, scan, now, footLen,
--- bodyAside, ...) instead of five closures built on every call
+-- bodyAside, ...): no closures built on every call
 
 local STEP_HISTORY = 6
 
@@ -137,10 +133,9 @@ local function NoteStart(k, f, reason)
 end
 
 -- where a foot belongs right now: under the hips, at its own distance to the
--- side. both directions count: the gait and the settle step used to look
--- only along the stairs, so a player drifting sideways while standing
--- (pushed, sliding) dragged both feet along until they were teleported (18
--- units off after 4 s at 4 units/s in the test)
+-- side. both directions count: a player drifting sideways while standing
+-- (pushed, sliding) must step sideways too, not drag the feet along until
+-- they are out of reach
 local function OffIdeal(k, side, pos)
 	local data = k.data
 	local ideal = data.origin + data.right * data.lateral[side]
@@ -150,14 +145,13 @@ end
 
 -- the traces right under the foot are the truth: the scan only samples its
 -- centre line, and with the body turned the foot's lateral offset and its
--- own length can cross a tread edge (old code: kept the scan's height and
--- buried the foot a step deep; a single hull trace: picked the upper tread
--- and left the foot hanging over the lower one). slide along the stairs
--- until heel, centre and toe share one surface. a tread shorter than the
--- foot plus the sole's width has no such spot: then the nearest one whose
--- centre stands on the tread we aimed for (it used to take the ground under
--- the first try, which on steep stairs could be the edge of the step above:
--- the foot planted a whole step in the air)
+-- own length can cross a tread edge (the scan's height would bury the foot,
+-- a single hull trace would pick the upper tread and leave the foot hanging
+-- over the lower one). slide along the stairs until heel, centre and toe
+-- share one surface. a tread shorter than the foot plus the sole's width has
+-- no such spot: then the nearest one whose centre stands on the tread we
+-- aimed for (the first try can be the edge of the step above on steep
+-- stairs: a foot planted a whole step in the air)
 local SLIDE_OFFSETS = { 0, 2, -2, 4, -4, 6, -6 }
 local function OnGround(k, pos, s)
 	local data, dir = k.data, k.scan.dir
@@ -209,9 +203,8 @@ local function PickTreadsPerStep(stepper, data, depth, maxTreads, maxCadence)
 end
 
 -- off the stairs (or too fast for them): keep the last positions while the
--- blend runs out, then forget the feet ONCE. it used to build two fresh
--- stepper feet (with their history tables) on every frame of every player
--- walking on flat ground, i.e. always, just to throw them away next frame
+-- blend runs out, then forget the feet once (not every frame: this is the
+-- path for every player walking on flat ground)
 local NO_FEET = {} -- read only: the controller only looks inside
 local function BlendOutFeet(stepper)
 	if stepper.blend <= 0 then
@@ -248,9 +241,8 @@ local function SeedAndRescueFeet(k, stepper)
 			f.plant = PlaceNearAnim(k, side)
 			f.lastReason = "seed"
 			-- the animation already lifted this foot: when it is the trailing
-			-- one it steps right away instead of waiting for its turn, while
-			-- the body runs away from it (at a run it was left 25 units
-			-- behind, out of reach even with the body crouched to its limit)
+			-- one it steps right away instead of waiting for its turn, or at a
+			-- run the body gets away from it, out of reach
 			f.stepNow = data.animLifted and data.animLifted[side] and k.now + 0.3 or nil
 		end
 	end
@@ -290,8 +282,8 @@ local function GaitTarget(k, trail, trailSide, sLead, sTrail)
 		toPos, sTo = Place(k, trailSide, targetIdx)
 	else
 		-- scan ran out: one stride further along the stairs, on whatever the
-		-- traces find there (it used to take the last scanned tread's height:
-		-- going down steep stairs that left the foot a whole step in the air)
+		-- traces find there (the last scanned tread's height would leave the
+		-- foot a step in the air going down steep stairs)
 		local lastTread = scan.treads[#scan.treads]
 		sTo = sLead + k.strideAdvance
 		toPos = scan.origin + scan.dir * sTo + data.right * data.lateral[trailSide] + k.bodyAside
@@ -327,8 +319,8 @@ local function StartGaitStep(k, stepper)
 	if sR > sL then leadSide, trailSide, sLead, sTrail = "right", "left", sR, sL end
 	-- right after seeding the animation decides which foot moves first: its
 	-- lifted foot may just be passing the planted one, i.e. be a little ahead
-	-- of it. stepping the planted one instead put the gait out of phase and
-	-- left the lifted foot behind until it had to hop
+	-- of it. stepping the planted one instead puts the gait out of phase and
+	-- leaves the lifted foot behind until it has to hop
 	for _, f in pairs(stepper.feet) do
 		if f.stepNow and (f.swing or k.now > f.stepNow) then f.stepNow = nil end
 	end

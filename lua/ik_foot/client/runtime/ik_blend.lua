@@ -13,12 +13,12 @@ local Data = RT.Data
 -- pac3: while a player wears pac parts, pac.ManipulateBone* does not touch
 -- the entity, it only stores the value in ply.pac_boneanim. pac copies that
 -- to the entity in PreDrawOpaqueRenderables (pac.ResetBones) and then adds
--- its bone parts on top. going through pac's api meant our "remove ik, read
--- the animated pose" step removed nothing until the next frame, so the ik was
--- computed on top of its own previous result (jittering feet, legs folding,
--- rest height drifting under the floor). so now the delta is applied to the
--- entity directly (effective right away) AND mirrored into pac_boneanim so
--- pac's next reset rebuilds the same state.
+-- its bone parts on top. through pac's api, our "remove ik, read the
+-- animated pose" step would remove nothing until the next frame and the ik
+-- would be computed on top of its own previous result (jittering feet, legs
+-- folding, rest height drifting under the floor). so the delta is applied to
+-- the entity directly (effective right away) AND mirrored into pac_boneanim
+-- so pac's next reset rebuilds the same state.
 
 local function UsePAC()
 	return istable(pac) and isfunction(pac.IsEnabled) and pac.IsEnabled()
@@ -70,9 +70,8 @@ local function StillIncluded(entry, entValue, storeValue, near, eps)
 	return entry.ent ~= nil and near(entValue, entry.ent, eps)
 end
 
--- copy into an existing vector / angle when there is one. the bookkeeping
--- entry per bone used to be a fresh table plus 2-4 fresh vectors on every
--- call, ~20 calls per player per frame: pure food for the garbage collector
+-- copy into an existing vector / angle when there is one: the bookkeeping
+-- below runs ~20 times per player per frame and must not allocate
 local function SetVec(dst, src)
 	if not dst then return Vector(src.x, src.y, src.z) end
 	dst.x, dst.y, dst.z = src.x, src.y, src.z

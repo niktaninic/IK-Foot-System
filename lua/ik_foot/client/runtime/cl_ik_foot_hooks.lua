@@ -8,8 +8,8 @@ local RESET_COOLDOWN = 0.5
 
 -- lod for other players: up to this distance every frame, then every 2nd,
 -- 3rd, 4th frame per further step of the same size. never longer than
--- LOD_MAX_INTERVAL between updates, so at low fps nobody turns into a
--- slideshow (and the controller's pause detection, 0.25 s, never kicks in)
+-- LOD_MAX_INTERVAL between updates: at low fps a stride of 4 frames would be
+-- a visible stutter, and the controller treats gaps over 0.25 s as a pause
 local LOD_MAX_STRIDE = 4
 local LOD_MAX_INTERVAL = 0.1
 
@@ -31,18 +31,15 @@ local function Deactivate(ply, bones)
 end
 
 -- escalation ladder: soft recover -> reset through the blend layer -> the
--- nuclear option. the count is put back after the reset on purpose:
--- ResetPlayer calls State.Reset, which wipes IKFailCount. above ~20 fps
--- nobody noticed, the count kept growing during the reset cooldown anyway.
--- below that the cooldown ran out first, the count restarted at 1 every
--- time and the hard reset never came: exactly the players with a slow pc
--- and a broken model got stuck in a loop
+-- nuclear option. ResetPlayer calls State.Reset, which clears failCount, so
+-- the count is put back after a reset: otherwise, when the reset cooldown
+-- ends before the count climbs again (below ~20 fps), the ladder never gets
+-- past the first reset.
 --
--- and the ladder has a top. a model that breaks the ik every time used to
--- go round it forever: ~10-20 hard resets per 10 s, each one zeroing other
--- addons' manipulations on those bones too. after MAX_HARD_RESETS the ik is
--- switched off for that player until its model changes (or
--- ik_foot_hard_reset). a hard reset counts for HARD_RESET_MEMORY seconds
+-- the ladder has a top: a hard reset also zeroes other addons' manipulations
+-- on those bones, so after MAX_HARD_RESETS the ik is switched off for that
+-- player until its model changes (or ik_foot_hard_reset). a hard reset
+-- counts for HARD_RESET_MEMORY seconds
 local MAX_HARD_RESETS = 3
 local HARD_RESET_MEMORY = 30
 
@@ -59,10 +56,8 @@ end
 
 -- hardReset: only for real errors. "no skeleton" is a state, not a crash: a
 -- model still loading, a sit-anywhere addon moving the player away from its
--- bones. it used to climb the same ladder, i.e. zero other addons' bone
--- manipulations every couple of seconds, and with the give up below it would
--- have switched the ik off for good over a player sitting on a chair. now it
--- stops at the harmless reset and just keeps checking
+-- bones. hard resets (zeroing other addons' bones) and giving up would be
+-- wrong for it, so it stops at the harmless reset and keeps checking
 local function HandleFailure(ply, bones, threshold, hardReset)
 	local pd = Data(ply)
 	local fails = (pd.failCount or 0) + 1
@@ -96,10 +91,9 @@ local function HandleFailure(ply, bones, threshold, hardReset)
 	end
 end
 
--- errors used to print only with ik_foot_debug on, so for a normal player the
--- feet just quietly stopped working and nobody knew why. now: every new
--- message is printed once (with a hint), repeats of the same one stay quiet
--- for a minute, and with debug on it is every 5 s like before
+-- errors reach the console without the debug overlay, or the feet just stop
+-- working without a word: every new message is printed once (with a hint),
+-- repeats of the same one stay quiet for a minute, every 5 s with debug on
 local ERROR_REPEAT = 60
 local ERROR_REPEAT_DEBUG = 5
 local errorSeen, errorKinds = {}, 0
@@ -123,7 +117,7 @@ local function ReportError(ply, err)
 end
 
 -- read the pose, solve, apply. a plain function for pcall: an inline closure
--- was a new garbage object per player per frame
+-- would be a new garbage object per player per frame
 local function RunIK(ply, bones, params)
 	local t0 = Perf.on and Perf.Now()
 	local skeleton = RT.Apply.BuildSkeleton(ply, bones)
@@ -140,9 +134,9 @@ local function RunIK(ply, bones, params)
 end
 
 -- respawned: remove our offsets through the blend layer and start the ik
--- state fresh. the old hard reset zeroed every leg bone outright (other
--- addons' manipulations too) and forgot the model, which re-ran the auto
--- configuration and its chat message on every respawn. false: not this frame
+-- state fresh. no hard reset: that would zero other addons' manipulations
+-- and forget the model (auto configuration and its chat message on every
+-- respawn). false: not this frame
 local function CheckAlive(ply)
 	local pd = Data(ply)
 	local alive = ply:Alive()
@@ -176,8 +170,8 @@ end
 
 -- lod: a far player keeps last frame's offsets on its bones (they stay on
 -- the entity until we change them, on top of the new animation) and skips
--- the whole read-solve-apply, both bone setups included. nobody counts
--- toes at 40 metres. true: skip this frame
+-- the whole read-solve-apply, both bone setups included. true: skip this
+-- frame
 local function LodSkips(ply, lodStride)
 	local pd = Data(ply)
 	if lodStride <= 1 or not pd.active then return false end
@@ -205,11 +199,10 @@ local function WatchModelSwap(ply, params)
 end
 
 -- read the clean animated pose: remove our offsets and rebuild the bones.
--- yes, that makes two bone setups per player per frame (this one and the
--- draw's). it is the price of reading the pose without our own ik in it:
--- reading it WITH the ik and subtracting is what the pac bug in
--- ik_blend.lua looked like (ik computed on top of itself, jittering feet).
--- ik_foot_perf shows what it costs on a real server
+-- that makes two bone setups per player per frame (this one and the draw's),
+-- the price of reading the pose without our own ik in it: a pose read with
+-- the ik still on makes the ik compute on top of itself (jittering feet, see
+-- the pac note in ik_blend.lua). ik_foot_perf shows what it costs
 local function ReadCleanPose(ply, bones)
 	local t0 = Perf.on and Perf.Now()
 	RT.Apply.StripIKFromBones(ply, bones)
@@ -293,10 +286,10 @@ local function ProcessPlayer(ply)
 	end
 end
 
--- PrePlayerDraw instead of PostPlayerDraw: the old hook computed the ik after
--- the model was drawn, so every pose was shown one frame late (visible as
--- feet trailing the ground at speed). runs once per frame even when the
--- player is drawn several times (mirrors, water reflections)
+-- PrePlayerDraw: the ik has to be on the bones before this frame's draw, or
+-- every pose shows one frame late (feet trailing the ground at speed). runs
+-- once per frame even when the player is drawn several times (mirrors,
+-- water reflections)
 hook.Add("PrePlayerDraw", "IKFoot_PrePlayerDraw", function(ply)
 	if not IsValid(ply) then return end
 	local frame = FrameNumber()

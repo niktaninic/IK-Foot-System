@@ -35,9 +35,8 @@ end
 Apply.GetBoneWorldTransform = GetBoneWorldTransform
 
 -- every bone the ik may touch for this bone set. the set is rebuilt from
--- scratch whenever the model changes, so the lists are cached ON it: they
--- used to be built 2-4 times per player per frame, i.e. fresh tables for the
--- garbage collector to chew on at 60+ fps times the player count
+-- scratch whenever the model changes, so the lists are cached on it instead
+-- of being built (as garbage) several times per player per frame
 local function ManagedBones(bones)
 	local list = bones._managedList
 	if list then return list end

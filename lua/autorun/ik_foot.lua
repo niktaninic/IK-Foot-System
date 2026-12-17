@@ -1,5 +1,5 @@
--- single loader. (older versions also shipped lua/autorun/init.lua - a generic
--- path that any other addon with the same file would silently override)
+-- single loader, under an addon specific name: a generic lua/autorun/init.lua
+-- would be silently overridden by any other addon shipping the same path
 AddCSLuaFile()
 AddCSLuaFile("autorun/client/cl_ik_foot_gui.lua")
 AddCSLuaFile("ik_foot/client/gui/cl_gui_base.lua")

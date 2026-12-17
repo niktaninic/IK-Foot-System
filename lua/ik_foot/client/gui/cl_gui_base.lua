@@ -214,15 +214,14 @@ local function ApplyStyle(style)
 end
 
 -- ---------------------------------------------------------------------
--- saved presets (same file and format as before: { name = { cvar = value } })
+-- saved presets (data/ik_foot_presets.txt: { name = { cvar = value } })
 -- ---------------------------------------------------------------------
 
 local PRESETS = {}
 
 -- every setting the menu shows: the synced config AND this client's own
--- preferences (performance, diagnostics). "reset all" and the presets used to
--- walk only the config, so the lod / distance / others sliders quietly
--- survived a full reset and never made it into a preset
+-- preferences (performance, diagnostics). "reset all" and the presets walk
+-- this list, so the client-only settings are reset and saved too
 local ALL_SPECS = {}
 for _, entry in ipairs(ENTRIES) do ALL_SPECS[#ALL_SPECS + 1] = entry end
 do
@@ -295,8 +294,8 @@ local function IKStatus()
 	local cv = GetConVar("ik_foot")
 	if cv and not cv:GetBool() then return "off", "Turned off" end
 	if not ply:Alive() then return "warn", "Paused while dead" end
-	-- the ik gave up on this model after repeated errors (see the console):
-	-- without this the menu said "not drawn (first person?)", a wild goose chase
+	-- the ik gave up on this model after repeated errors (see the console).
+	-- checked before "not drawn", which would otherwise be shown instead
 	if Data(ply).gaveUpModel and Data(ply).gaveUpModel == ply:GetModel() then
 		return "bad", "Stopped after repeated errors - Reset character to retry"
 	end

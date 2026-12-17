@@ -2,8 +2,8 @@ if SERVER then return end
 
 if not IKFoot or not IKFoot.Config then return end
 
--- the runtime's shared table, its cvars and the per-player settings. the rest
--- of what used to live here (one 1300 line file) is split by job:
+-- the runtime's shared table, its cvars and the per-player settings. the
+-- rest of the runtime, by job:
 --   ik_blend.lua    adding / removing our share on a bone (pac included)
 --   ik_profile.lua  what a model looks like: mesh, bind pose, bodygroups,
 --                   the disk cache, ik_foot_profile_model
@@ -38,7 +38,7 @@ for _, entry in ipairs(IKFoot.Config.entries) do
 	local default = entry.default
 	if entry.type == "bool" then default = default and 1 or 0 end
 	-- not userinfo: the values reach the server through IKFoot_ConfigUpdate,
-	-- as userinfo every change was sent a second time. min/max make the engine
+	-- userinfo would send every change a second time. min/max make the engine
 	-- clamp what is typed into the console
 	RT.CVars[entry.key] = CreateClientConVar(entry.cvar, tostring(default), true, false, entry.desc, entry.min, entry.max)
 end

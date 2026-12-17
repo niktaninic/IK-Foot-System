@@ -7,10 +7,9 @@ local Data = RT.Data
 -- =====================================================================
 -- bone detection
 -- =====================================================================
--- the old version assumed bone 0 is the body root and moved EVERY bone with
--- parent == -1 together with it. on models with extra bones (hair roots,
--- helper/ik/attachment bones, bones merged in from $includemodel) that meant
--- moving things that should never be touched. now:
+-- bone 0 is not always the body root, and not every bone with parent == -1
+-- belongs to the body: models carry hair roots, helper / ik / attachment
+-- bones and bones merged in from $includemodel. so:
 --   * the body root is the topmost ancestor of the thigh bones
 --   * extra roots only follow the body if mesh vertices are actually skinned
 --     to them (or their children) and they are not obvious helper bones
@@ -334,8 +333,8 @@ local NAMED_KEYS = { "root", "pelvis", "leanBone", "lThigh", "lCalf", "lFoot", "
 
 local function BuildBoneSet(ply, model, body)
 	-- boneCount first: GetIKBones keeps a set while model and bone count match,
-	-- also a set for a model without usable legs. it was only filled in for
-	-- valid sets, so those were rebuilt (all bones searched by name) every frame
+	-- also the (invalid) set of a model without usable legs, which would
+	-- otherwise be searched for by name every frame
 	local bones = { model = model, body = body or 0, valid = false, boneCount = ply:GetBoneCount() or 0 }
 	if not FindLegChains(ply, bones) then return bones end
 	FindBodyBones(ply, bones)
@@ -448,8 +447,8 @@ function IKFoot.MeasureModel(ply)
 	local mesh = bones.profile.mesh
 	local soleCorrection = RT.GetSoleCorrection(bones.profile, modelScale)
 
-	-- every model-specific value is derived at runtime now, so the
-	-- suggestion is simply "auto" for those cvars
+	-- every model-specific value is derived at runtime, so the suggestion is
+	-- simply "auto" for those cvars
 	local suggested = {
 		leg_length = 0,
 		sole_offset = 0,

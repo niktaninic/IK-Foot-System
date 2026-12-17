@@ -50,14 +50,14 @@ local function AlignToNormal(ang, normal, weight)
 end
 
 -- stairs: the body follows the staircase itself, not the feet. the foot
--- requirements change in jumps whenever a foot lifts off or lands, so the
--- body went up and down stairs in bursts (3 units in a frame walking down, 7
--- running). the profile under the hips averaged over one tread depth is a
--- straight ramp through the tread centres; the body rides that ramp, crouched
--- as far as the feet turned out to need (taken at once, forgotten slowly, so
--- after the first step the reach limit stops kicking in). the foot
--- requirements stay a floor. returns the new desired drop, the limiter name
--- and the rate the target moves at (drop units / s), or nil off the stairs
+-- requirements change in jumps whenever a foot lifts off or lands; following
+-- them moves the body in bursts. the profile under the hips averaged over one
+-- tread depth is a straight ramp through the tread centres; the body rides
+-- that ramp, crouched as far as the feet turned out to need (taken at once,
+-- forgotten slowly, so after the first step the reach limit stops kicking
+-- in). the foot requirements stay a floor. returns the new desired drop, the
+-- limiter name and the rate the target moves at (drop units / s), or nil off
+-- the stairs
 local function StairBodyTarget(c, desired, extra, reachDrop)
 	local scan, scale, procBlend, origin, body = c.scan, c.scale, c.procBlend, c.origin, c.body
 	local depth = scan.depth > 0 and scan.depth or 12 * scale
@@ -115,12 +115,11 @@ local function UpdateBodyDrop(c)
 	local relax = AIR_FOOT_RELAX * scale
 	local reachDrop = math.max(minL - (1 - sL) * relax, minR - (1 - sR) * relax) + REACH_SLACK * scale
 	-- a supporting foot that lifts off drops its reach limit within a couple
-	-- of frames, and the body shot up by all that foot had held it down: 10
-	-- units per step walking up a steep slope. the limit is let go of
-	-- gradually instead; tightening (a foot that needs the body lower) still
-	-- applies at once. kept in world space across origin motion. only for the
-	-- animation's own feet: with the stair stepper fully in charge it held the
-	-- body low into the next stair pop and made climbing jerkier
+	-- of frames; taken at once, the body would jump up by all that foot held
+	-- it down. the limit is let go of gradually; tightening (a foot that needs
+	-- the body lower) still applies at once. kept in world space across origin
+	-- motion. only for the animation's own feet: under the stair stepper the
+	-- hold would keep the body low into the next stair pop
 	local reachHeld = reachDrop
 	if onGround and body.reachHold and procBlend < 0.999 then
 		local held = body.reachHold + c.originRise

@@ -43,8 +43,8 @@ local function BeginFrame(c)
 	local ply, P, State = c.ply, c.P, RT.State
 	local state = c.state
 	-- every integrator below is stable for large steps, so only guard against
-	-- 0 and hitches. the old 1/20 cap made feet and springs run in slow motion
-	-- below 20 fps
+	-- 0 and hitches (a tighter cap would run feet and springs in slow motion
+	-- at low fps)
 	-- frames: 1, or more when the lod skipped frames for this player. the
 	-- springs and the teleport test must see the whole time since the last
 	-- update, or a far player would walk in slow motion and every update

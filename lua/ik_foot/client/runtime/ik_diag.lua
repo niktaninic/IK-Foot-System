@@ -375,8 +375,8 @@ function Diag.OnResult(ply, res)
 				end
 			end
 			-- the same foot starting steps over and over while standing. only
-			-- steps started while standing count: the last steps of a walk
-			-- used to set this off for two seconds after every stop
+			-- steps started while standing count, the last steps of a walk
+			-- are not a loop
 			local starts = leg.stepIdleStarts
 			if starts and #starts >= 3 and (d.velocity2D or 0) < 10 then
 				local recent = 0

@@ -1,9 +1,9 @@
 if CLIENT then return end
 if not IKFoot or not IKFoot.Config then return end
 
--- every player's ik settings, relayed to everybody else. one message per
--- change with all values (IKFoot.Config.synced, in order) instead of ~25
--- networked variables per player
+-- every player's ik settings, relayed to everybody else: one message per
+-- change with all values (IKFoot.Config.synced, in order), not a networked
+-- variable per setting and player
 local CONFIG_MESSAGE = "IKFoot_ConfigUpdate"       -- client -> server: my settings
 local BROADCAST_MESSAGE = "IKFoot_ConfigBroadcast" -- server -> clients: players' settings
 local OPEN_MENU_NET = "IKFoot_OpenMenu"

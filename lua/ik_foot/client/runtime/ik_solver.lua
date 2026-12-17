@@ -5,17 +5,10 @@ local RT = IKFoot.Runtime
 RT.Solver = RT.Solver or {}
 local Solver = RT.Solver
 
--- analytical two-bone leg ik.
---
--- the old solver bent the knee with thigh = -k / calf = +k where
--- k = asin(lift / (leg/2)) * 1.7. that keeps the calf parallel to its
--- animated direction, so the foot moved forward by l*sin(k) and up by only
--- l*(1-cos(k)) - the 1.7 "boost" was there to hide the wrong formula.
---
--- this version solves the real triangle (law of cosines) for the exact
--- target position, keeps the knee in the animated bend plane, and converts
--- the world-space rotations into bone-local manipulation angles. nothing in
--- here assumes a particular rig axis convention.
+-- analytical two-bone leg ik: solves the real triangle (law of cosines) for
+-- the exact target position, keeps the knee in the animated bend plane, and
+-- converts the world-space rotations into bone-local manipulation angles.
+-- nothing in here assumes a particular rig axis convention.
 
 local DEG = 180 / math.pi
 local MIN_REACH_FRAC = 0.30 -- knee never folds tighter than this fraction of the leg

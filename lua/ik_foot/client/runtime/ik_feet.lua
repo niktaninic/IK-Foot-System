@@ -113,8 +113,8 @@ local function UpdateStairs(c)
 	local subSteps = math.Clamp(math.ceil(c.dt * STEPPER_RATE - 0.001), 1, STEPPER_MAX_SUBSTEPS)
 	if prevStepOrigin:DistToSqr(origin) > (STEPPER_MAX_PATH * scale) ^ 2 then prevStepOrigin = origin end
 
-	-- one argument table per state, refilled every call (it used to be a
-	-- new table plus two closures per sub step)
+	-- one argument table per state, refilled every call: no new table or
+	-- closures per sub step
 	local data = state.stepperData
 	if not data then
 		local ply = c.ply
@@ -208,9 +208,9 @@ local function UpdateFoot(c, side, skipAnimSampling)
 		if lockZ then groundZ = lockZ end
 		-- the ground under a foot moving along the plane it stood on last
 		-- frame (a slope; a planted foot the animation slides a little)
-		-- changes continuously and is carried over as it is: smoothing it
-		-- only made the foot lag behind the slope. what that plane does not
-		-- explain (an edge, a seam, a new lock) is what gets smoothed
+		-- changes continuously and is carried over as it is: smoothed, the
+		-- foot would lag behind the slope. what that plane does not explain
+		-- (an edge, a seam, a new lock) is what gets smoothed
 		if onGround and contact.hasHit then
 			if leg.lastGround then
 				slide = State.PlaneZ(leg.lastGround, leg.lastGroundNormal, F) - leg.lastGround.z
@@ -232,10 +232,10 @@ local function UpdateFoot(c, side, skipAnimSampling)
 
 	-- the smoothing is for the ground (seams, edges), not for the player
 	-- moving. while this foot stands on the ground the smoothed value moves
-	-- with the origin, so a planted foot stays put in world space: on a
-	-- slope the origin climbs every frame and the lagging value used to
-	-- lift the foot ~2 units walking up (and sink it walking down). in the
-	-- air only the discrete pops (stairs) are carried over
+	-- with the origin, so a planted foot stays put in world space (on a
+	-- slope the origin climbs every frame; a lagging value would lift the
+	-- foot walking up and sink it walking down). in the air only the
+	-- discrete pops (stairs) are carried over
 	local grounded = not skipAnimSampling and onGround and foot.contact ~= nil and foot.contact.hasHit
 	if leg.drop then
 		leg.drop = leg.drop + ((grounded and leg.wasGrounded) and (c.originRise - slide) or c.jump)

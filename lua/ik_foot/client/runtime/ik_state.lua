@@ -62,7 +62,8 @@ end
 
 function State.Reset(ply)
 	local pd = Data(ply)
-	-- wipe everything. without this the character becomes a horror show
+	-- forget everything the ik learned about this player except the bone set
+	-- and the model (State.HardReset forgets those too)
 	pd.state = nil
 	pd.result = nil
 	pd.measuredLegLength = nil
@@ -162,8 +163,8 @@ State.PlaneZ = PlaneZ
 -- was planted on instead of re-tracing every frame. this is what stops feet
 -- flickering between two heights when they hover over a step edge or a seam
 -- in the floor. the lock is the ground plane, not a fixed height: animations
--- let a planted foot slide a few units, and on a slope a fixed height left it
--- floating (or sunk) by slide * slope (4 units on a 27 deg ramp in the test)
+-- let a planted foot slide a few units, and on a slope a fixed height leaves
+-- it floating (or sunk) by slide * slope
 function State.UpdateFootLock(footState, data)
 	footState.released = false
 	local contact = data.contact
@@ -221,10 +222,10 @@ function State.UpdateFootLock(footState, data)
 end
 
 -- source moves the player origin up/down a whole step in one tick when it
--- walks over a stair (and snaps down when walking off one). the old code fed
--- that straight into the body height, so the body popped a full step at a
--- time. here we detect those discrete jumps and return them so the smoothed
--- values can be shifted to stay put in world space.
+-- walks over a stair (and snaps down when walking off one). fed straight
+-- into the body height, the body would pop a full step at a time. these
+-- discrete jumps are returned so the smoothed values can be shifted to stay
+-- put in world space.
 -- velZ must include the velocity of whatever the player stands on, or a fast
 -- lift looks like a stair pop every frame.
 -- returns the jump and whether the move was a teleport (state must be reset)
