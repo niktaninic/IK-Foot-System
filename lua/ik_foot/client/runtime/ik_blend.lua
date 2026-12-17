@@ -2,6 +2,7 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 
 -- =====================================================================
 -- bone manipulation layer
@@ -54,8 +55,9 @@ RT.VecNear = VecNear
 RT.AngNear = AngNear
 
 function RT.GetIKBlendState(ply)
-	ply.IKBlendState = ply.IKBlendState or { pos = {}, ang = {} }
-	return ply.IKBlendState
+	local pd = Data(ply)
+	pd.blend = pd.blend or { pos = {}, ang = {} }
+	return pd.blend
 end
 
 -- is our last applied delta still part of the bone? if somebody overwrote

@@ -3,6 +3,9 @@ if not IKFoot or not IKFoot.Config then return end
 
 IKFoot.GUI = IKFoot.GUI or {}
 local G = IKFoot.GUI
+-- the ik's per-player data, read only here (the runtime owns it)
+local NO_DATA = {}
+local function Data(ply) return ply.IKFoot or NO_DATA end
 
 -- settings menu, part: the look (colours, fonts), every setting the menu shows, styles, presets, status
 -- (window and entry point: lua/autorun/client/cl_ik_foot_gui.lua)
@@ -294,13 +297,13 @@ local function IKStatus()
 	if not ply:Alive() then return "warn", "Paused while dead" end
 	-- the ik gave up on this model after repeated errors (see the console):
 	-- without this the menu said "not drawn (first person?)", a wild goose chase
-	if ply.IKGaveUpModel and ply.IKGaveUpModel == ply:GetModel() then
+	if Data(ply).gaveUpModel and Data(ply).gaveUpModel == ply:GetModel() then
 		return "bad", "Stopped after repeated errors - Reset character to retry"
 	end
-	local bones = ply.IKBones
+	local bones = Data(ply).bones
 	if bones and not bones.valid then return "bad", "This model has no usable leg bones" end
 	if RT.CanManipulateBones and not RT.CanManipulateBones(ply) then return "warn", "Paused (vehicle, noclip or ladder)" end
-	if not ply.IKResult or FrameNumber() - (ply.IKResultFrame or 0) > 2 then
+	if not Data(ply).result or FrameNumber() - (Data(ply).resultFrame or 0) > 2 then
 		return "warn", "Waiting: your model is not drawn (first person?)"
 	end
 	return "good", "Active"
@@ -315,13 +318,13 @@ local function StatusLines()
 	local ply = LocalPlayer()
 	if not IsValid(ply) then return {} end
 	local lines = {}
-	local bones = ply.IKBones
+	local bones = Data(ply).bones
 	lines[#lines + 1] = "Model: " .. (string.GetFileFromFilename(ply:GetModel() or "") or "?")
 	if bones and bones.valid then
 		lines[#lines + 1] = string.format("Bones: %d   foot followers (shoes): %d   extra body roots: %d",
 			bones.boneCount or 0, #(bones.followers or {}), #(bones.auxRoots or {}))
 	end
-	local res = ply.IKResult
+	local res = Data(ply).result
 	local d = res and res.debug
 	if d then
 		local ri = d.restInfo or {}

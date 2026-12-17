@@ -2,6 +2,7 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 RT.Controller = RT.Controller or {}
 local Controller = RT.Controller
 
@@ -67,8 +68,8 @@ local LEAN_SMOOTH = 0.18
 -- kept for api compatibility (old builds had a separate sole feedback loop,
 -- its job is now done by the rest height calibration in State)
 function Controller.ResetDynSole(ply)
-	if not IsValid(ply) or not ply.IKRuntimeState then return end
-	ply.IKRuntimeState.restHeight = nil
+	if not IsValid(ply) or not Data(ply).state then return end
+	Data(ply).state.restHeight = nil
 end
 
 local function Lerp3(t, a, b)
@@ -169,7 +170,7 @@ local function BeginFrame(c)
 	-- springs and the teleport test must see the whole time since the last
 	-- update, or a far player would walk in slow motion and every update
 	-- would look like a teleport
-	local frames = 1 + math.max(ply.IKLodSkipped or 0, 0)
+	local frames = 1 + math.max(Data(ply).lodSkipped or 0, 0)
 	local dt = math.Clamp(FrameTime() * frames, 1 / 1000, 0.1)
 	local now = RealTime()
 	c.dt, c.now = dt, now

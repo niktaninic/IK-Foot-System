@@ -2,6 +2,7 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 RT.State = RT.State or {}
 local State = RT.State
 
@@ -55,35 +56,38 @@ local function NewState()
 end
 
 function State.Get(ply)
-	local s = ply.IKRuntimeState
+	local s = Data(ply).state
 	if not s then
 		s = NewState()
-		ply.IKRuntimeState = s
+		Data(ply).state = s
 	end
 	return s
 end
 
 function State.Reset(ply)
+	local pd = Data(ply)
 	-- wipe everything. without this the character becomes a horror show
-	ply.IKRuntimeState = nil
-	ply.IKResult = nil
-	ply.IKMeasuredLegLength = nil
-	ply.IKMeasuredModel = nil
-	ply.IKBlendState = nil
-	ply.IKFailCount = nil
+	pd.state = nil
+	pd.result = nil
+	pd.measuredLegLength = nil
+	pd.measuredModel = nil
+	pd.blend = nil
+	pd.failCount = nil
 end
 
 function State.HardReset(ply)
+	local pd = Data(ply)
 	-- nuclear wipe. clears absolutely everything including bone cache
 	State.Reset(ply)
-	ply.IKBones = nil
-	ply.IKLastKnownModel = nil
-	ply.IKActive = nil
+	pd.bones = nil
+	pd.lastKnownModel = nil
+	pd.active = nil
 end
 
 function State.SoftRecover(ply)
 	if not IsValid(ply) then return end
-	local old = ply.IKRuntimeState
+	local pd = Data(ply)
+	local old = pd.state
 	local fresh = NewState()
 	-- keep calibration that is still valid for this model
 	if old then
@@ -91,8 +95,8 @@ function State.SoftRecover(ply)
 		fresh.legs.left.restLocalAng = old.legs.left.restLocalAng
 		fresh.legs.right.restLocalAng = old.legs.right.restLocalAng
 	end
-	ply.IKRuntimeState = fresh
-	ply.IKSoftRecoverCount = (ply.IKSoftRecoverCount or 0) + 1
+	pd.state = fresh
+	pd.softRecoverCount = (pd.softRecoverCount or 0) + 1
 end
 
 function State.UpdateCrouch(runtimeState, isCrouching, dt)

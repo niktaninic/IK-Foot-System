@@ -4,6 +4,8 @@ Detailed notes per version. "Test" numbers come from the offline simulation in `
 
 ## Unreleased
 
+- Everything the IK keeps per player is in one table, `ply.IKFoot` (`RT.Data(ply)`), instead of 21 separate
+  `ply.IK*` fields on the entity that another addon could collide with.
 - Code layout: the settings menu (1140 lines in one file) is split into `lua/ik_foot/client/gui/`
   (base, controls, pages) plus the window; `CreateGUI`, `BuildBoneSet` and `ProcessPlayer` are built from
   named steps. Behaviour unchanged, the test output is identical before and after.

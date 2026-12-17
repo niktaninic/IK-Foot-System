@@ -2,6 +2,7 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 RT.Apply = RT.Apply or {}
 local Apply = RT.Apply
 
@@ -67,7 +68,7 @@ end
 function Apply.StripIKFromBones(ply, bones)
 	-- remove our contribution before reading the animated pose. only what we
 	-- added is removed, other addons' / pac parts' offsets stay
-	if not ply.IKBlendState or not bones then return end
+	if not Data(ply).blend or not bones then return end
 	for _, bone in ipairs(PositionBones(bones)) do
 		RT.ApplyBlendedBonePosition(ply, bone, vector_origin)
 	end
@@ -77,6 +78,7 @@ function Apply.StripIKFromBones(ply, bones)
 end
 
 function Apply.BuildSkeleton(ply, bones)
+	local pd = Data(ply)
 	-- reads the animated pose (ik must be stripped and bones set up first)
 	local plyPos = ply:GetPos()
 	local modelScale = math.max(ply:GetModelScale() or 1, 0.01)
@@ -98,13 +100,13 @@ function Apply.BuildSkeleton(ply, bones)
 	-- at runtime changes them). only cache sane values, on the very first
 	-- frame the matrices can still be garbage
 	local measureKey = bones.model .. "@" .. string.format("%.3f", modelScale)
-	if ply.IKMeasuredModel ~= measureKey then
+	if pd.measuredModel ~= measureKey then
 		local l, r = legs.left, legs.right
 		local measured = (l.thighPos:Distance(l.calfPos) + l.calfPos:Distance(l.footPos)
 			+ r.thighPos:Distance(r.calfPos) + r.calfPos:Distance(r.footPos)) * 0.5
 		if measured > 8 * math.min(modelScale, 1) then
-			ply.IKMeasuredLegLength = measured
-			ply.IKMeasuredModel = measureKey
+			pd.measuredLegLength = measured
+			pd.measuredModel = measureKey
 		end
 	end
 
@@ -133,7 +135,7 @@ function Apply.BuildSkeleton(ply, bones)
 
 	return {
 		followers = followers,
-		legLength = ply.IKMeasuredLegLength or RT.REFERENCE_LEG_LENGTH,
+		legLength = pd.measuredLegLength or RT.REFERENCE_LEG_LENGTH,
 		left = legs.left,
 		right = legs.right,
 		spineAng = spineAng,
@@ -142,7 +144,7 @@ end
 
 function Apply.ResetPlayer(ply, bones)
 	-- remove our offsets (keeping other addons' ones) and forget the state
-	bones = bones or ply.IKBones
+	bones = bones or Data(ply).bones
 	if bones and bones.valid then
 		for _, bone in ipairs(PositionBones(bones)) do
 			RT.ApplyBlendedBonePosition(ply, bone, vector_origin)
@@ -158,7 +160,7 @@ function Apply.HardResetPlayer(ply)
 	-- the nuclear reset. bypasses the blend layer and zeros every bone we
 	-- could ever have touched, on this model and on the bone set we cached
 	local list = {}
-	for _, set in ipairs({ ply.IKBones or {}, RT.GetIKBones(ply) }) do
+	for _, set in ipairs({ Data(ply).bones or {}, RT.GetIKBones(ply) }) do
 		if set.valid then
 			for _, b in ipairs(PositionBones(set)) do list[#list + 1] = b end
 			for _, b in ipairs(ManagedBones(set)) do list[#list + 1] = b end

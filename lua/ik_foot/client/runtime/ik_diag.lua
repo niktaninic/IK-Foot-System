@@ -23,6 +23,7 @@ if not IKFoot or not IKFoot.Runtime then return end
 --   ik_foot_debug 0/1/2          overlay off / basic / detailed
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 RT.Diag = RT.Diag or {}
 local Diag = RT.Diag
 
@@ -271,18 +272,19 @@ local function LegSample(leg, readback, detail)
 end
 
 function Diag.BuildSample(ply, detail)
-	local res = ply.IKResult
+	local pd = Data(ply)
+	local res = pd.result
 	if not res then return nil end
 	local d = res.debug or {}
 	-- the latest engine read back may be a few frames older than the result
 	-- (it runs at the history rate); its errors were computed against the
 	-- result of its own frame, so they stay valid and are reported with age
-	local rb = ply.IKDiagReadback
+	local rb = pd.readback
 	local seq = ply:GetSequence()
 	local sample = {
 		t = R(RealTime(), 3), curtime = R(CurTime(), 3), frame = FrameNumber(),
-		result_frame = ply.IKResultFrame, readback_frame = rb and rb.frame or nil,
-		readback_age_frames = rb and ply.IKResultFrame and (ply.IKResultFrame - rb.frame) or nil,
+		result_frame = pd.resultFrame, readback_frame = rb and rb.frame or nil,
+		readback_age_frames = rb and pd.resultFrame and (pd.resultFrame - rb.frame) or nil,
 		model = ply:GetModel(), model_scale = R(ply:GetModelScale(), 3),
 		seq = seq, seq_name = ply:GetSequenceName(seq), cycle = R(ply:GetCycle(), 3), playback = R(ply:GetPlaybackRate(), 2),
 		pos = V(ply:GetPos()), vel = V(ply:GetVelocity()), speed2d = R(d.velocity2D),
@@ -306,7 +308,7 @@ function Diag.BuildSample(ply, detail)
 			right = LegSample(res.right, rb and rb.legs.right, detail),
 		},
 	}
-	local bones = ply.IKBones
+	local bones = pd.bones
 	if bones and bones.followers and #bones.followers > 0 then
 		local list = {}
 		for i, f in ipairs(bones.followers) do
@@ -415,12 +417,13 @@ end
 -- PostPlayerDraw: bones now hold the transforms the engine actually drew
 function Diag.Readback(ply)
 	if not IsTarget(ply) or not Diag.needReadback then return end
+	local pd = Data(ply)
 	local frame = FrameNumber()
-	if ply.IKResultFrame ~= frame then return end
+	if pd.resultFrame ~= frame then return end
 	if Diag.readbackFrame == frame then return end
 	Diag.readbackFrame = frame
 
-	local res, bones = ply.IKResult, ply.IKBones
+	local res, bones = pd.result, pd.bones
 	if not res or not bones or not bones.valid then return end
 	local get = RT.Apply.GetBoneWorldTransform
 	local plyPos = ply:GetPos()
@@ -452,7 +455,7 @@ function Diag.Readback(ply)
 			end
 		end
 	end
-	ply.IKDiagReadback = rb
+	pd.readback = rb
 
 	if Diag.pendingHistory then
 		Diag.pendingHistory = false
@@ -554,12 +557,13 @@ end
 function Diag.Dump(ply)
 	ply = ply or LocalPlayer()
 	if not IsValid(ply) then return end
+	local pd = Data(ply)
 	local data = Header(ply)
 	data.player = ply:Nick()
 	data.params = ParamsTable(ply)
-	data.bones = BonesTable(ply, ply.IKBones)
-	data.active = ply.IKActive and true or false
-	data.fail_count = ply.IKFailCount or 0
+	data.bones = BonesTable(ply, pd.bones)
+	data.active = pd.active and true or false
+	data.fail_count = pd.failCount or 0
 	data.current = Diag.BuildSample(ply, true)
 	data.history = Diag.history
 	data.incidents = Diag.incidents
@@ -581,7 +585,7 @@ function Diag.StartCapture(seconds, detail)
 	Diag.capture = {
 		startedAt = RealTime(), stopAt = RealTime() + seconds, seconds = seconds,
 		samples = {}, events = {}, detail = detail and true or false,
-		header = Header(ply), params = ParamsTable(ply), bones = BonesTable(ply, ply.IKBones),
+		header = Header(ply), params = ParamsTable(ply), bones = BonesTable(ply, Data(ply).bones),
 	}
 	MsgC(Color(100, 255, 100), "[IK Foot] ", Color(255, 255, 255),
 		string.format("capturing %d s at %d Hz%s... (ik_foot_capture_stop to end early)\n", seconds, CAPTURE_RATE, detail and " with detail" or ""))
@@ -621,16 +625,17 @@ end
 function Diag.Report(ply)
 	ply = ply or LocalPlayer()
 	if not IsValid(ply) then return end
+	local pd = Data(ply)
 	local white, grey, warn, good, head = Color(235, 235, 235), Color(160, 160, 160), Color(255, 170, 70), Color(120, 255, 120), Color(110, 190, 255)
-	local res, bones = ply.IKResult, ply.IKBones
-	local rb = ply.IKDiagReadback
+	local res, bones = pd.result, pd.bones
+	local rb = pd.readback
 	local suspects = {}
-	local rbAge = rb and ply.IKResultFrame and (ply.IKResultFrame - rb.frame) or nil
+	local rbAge = rb and pd.resultFrame and (pd.resultFrame - rb.frame) or nil
 
 	Line(head, string.format("==== IK Foot diag  v%s (%s)  %s ====", IKFoot.VERSION or "?", IKFoot.BUILD or "?", os.date("%H:%M:%S")))
 	Line(white, string.format("model %s  scale %.2f  seq %s  cycle %.2f  active %s  pac %s",
 		ply:GetModel(), ply:GetModelScale(), ply:GetSequenceName(ply:GetSequence()) or "?", ply:GetCycle(),
-		tostring(ply.IKActive and true or false), tostring(ply.pac_has_parts and "parts" or (istable(pac) and "loaded" or "no"))))
+		tostring(pd.active and true or false), tostring(ply.pac_has_parts and "parts" or (istable(pac) and "loaded" or "no"))))
 
 	if not bones or not bones.valid then
 		Line(warn, "bone set INVALID: legs not found or hierarchy rejected - ik is off for this model")
@@ -758,10 +763,11 @@ local function Box(pos, size, col)
 end
 
 function Diag.DrawDebug(ply, res)
+	local pd = Data(ply)
 	local level = Level()
 	if level <= 0 or not res then return end
-	local rb = ply.IKDiagReadback
-	if rb and rb.frame ~= ply.IKResultFrame then rb = nil end
+	local rb = pd.readback
+	if rb and rb.frame ~= pd.resultFrame then rb = nil end
 
 	for _, side in ipairs({ "left", "right" }) do
 		local leg = res[side]
@@ -807,7 +813,7 @@ function Diag.DrawDebug(ply, res)
 
 	if level > 1 then
 		RT.Ground.DrawScan(res.scan)
-		local bones = ply.IKBones
+		local bones = pd.bones
 		for i, f in ipairs(bones and bones.followers or {}) do
 			local out = res.followers and res.followers[i]
 			if out and out.expectedPos then
@@ -831,8 +837,8 @@ function Diag.BuildHUD(ply, res, level)
 	local d = res.debug or {}
 	local l, r = res.left, res.right
 	local ri = d.restInfo or {}
-	local rb = ply.IKDiagReadback
-	if rb and rb.frame ~= ply.IKResultFrame then rb = nil end
+	local rb = Data(ply).readback
+	if rb and rb.frame ~= Data(ply).resultFrame then rb = nil end
 	local function eng(side)
 		local e = rb and rb.legs[side]
 		return e and e.ankleErr and string.format("%.2f", e.ankleErr) or "--"

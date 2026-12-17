@@ -255,6 +255,7 @@ for _, f in ipairs({ "cl_ik_foot_context.lua", "ik_blend.lua", "ik_profile.lua",
   dofile(ROOT .. "/lua/ik_foot/client/runtime/" .. f)
 end
 local RT = IKFoot.Runtime
+local Data = RT.Data
 cvars.ik_foot_debug = DEBUG_LEVEL or "0"
 
 local fails = 0
@@ -272,8 +273,8 @@ local function Frame()
   ply.world = nil -- new frame: bone cache is stale
   CallHook("PrePlayerDraw", ply)
   -- the "clean" pose the runtime read must equal the pure animation
-  if ply.IKResult and ply.IKResultFrame == frame then
-    local a = ply.IKResult.left.animFoot
+  if Data(ply).result and Data(ply).resultFrame == frame then
+    local a = Data(ply).result.left.animFoot
     ply:SetupBones() -- the draw (cache was invalidated by the runtime)
     local saved = { manipPos = ply.manipPos, manipAng = ply.manipAng }
     -- pure animation reference: no manipulations except pac's own part
@@ -293,7 +294,7 @@ local function Frame()
     CallHook("PostDrawTranslucentRenderables", false, false)
     CallHook("HUDPaint")
   end
-  local rb = ply.IKDiagReadback
+  local rb = Data(ply).readback
   if rb and rb.frame == frame then
     for _, side in ipairs({ "left", "right" }) do
       maxAnkleErr = math.max(maxAnkleErr, rb.legs[side].ankleErr or 0)
@@ -304,10 +305,10 @@ local function Frame()
 end
 
 for _ = 1, 150 do Frame() end
-local bones = ply.IKBones
+local bones = Data(ply).bones
 check("bones valid", bones and bones.valid)
 check("two followers", bones and #bones.followers == 2, bones and #bones.followers)
-check("ik active", ply.IKActive)
+check("ik active", Data(ply).active)
 print(string.format("engine vs solver: ankle %.4f  knee %.4f  follower %.4f   clean-read drift %.4f", maxAnkleErr, maxKneeErr, maxFollowerErr, maxAnimDrift))
 -- formula errors show as whole units; euler manipulation angles near pitch
 -- 90 (a ~90 deg ik turn of the calf) keep only a few hundredths of a unit
@@ -354,9 +355,9 @@ if not WITH_PAC then
   check("respawn keeps another addon's bone rotation", math.abs(thigh.p - 25) < 0.01 and math.abs(thigh.y - 30) < 0.01 and math.abs(thigh.r + 20) < 0.01,
     string.format("%.2f %.2f %.2f", thigh.p, thigh.y, thigh.r))
 end
-check("respawn keeps the known model", ply.IKLastKnownModel ~= nil)
+check("respawn keeps the known model", Data(ply).lastKnownModel ~= nil)
 for _ = 1, 5 do Frame() end
-check("ik back after respawn", ply.IKActive and ply.IKResultFrame == frame)
+check("ik back after respawn", Data(ply).active and Data(ply).resultFrame == frame)
 
 -- seen from another client: with ik_foot_others 0 this player keeps the plain
 -- animation (our offsets removed), and gets the ik back when it is turned on
@@ -364,36 +365,36 @@ local realLocalPlayer = LocalPlayer
 LocalPlayer = function() return { valid = true } end
 cvars.ik_foot_others = "0"
 Frame()
-check("others off: ik removed from another player", not ply.IKActive and ply.IKResultFrame ~= frame)
+check("others off: ik removed from another player", not Data(ply).active and Data(ply).resultFrame ~= frame)
 local thighOff = ply.manipAng[IDX[VB .. "R_Thigh"]] or Angle()
 check("others off: no ik rotation left", math.abs(thighOff.p) + math.abs(thighOff.y) + math.abs(thighOff.r) < 0.01 or WITH_PAC,
   string.format("%.2f %.2f %.2f", thighOff.p, thighOff.y, thighOff.r))
 cvars.ik_foot_others = "1"
 Frame()
 Frame()
-check("others on: ik back on another player", ply.IKActive and ply.IKResultFrame == frame)
+check("others on: ik back on another player", Data(ply).active and Data(ply).resultFrame == frame)
 
 -- lod: a far player is solved every 4th frame (dt covers the skipped ones,
 -- so the walk is no teleport and no pause), up close every frame again
 for _ = 1, 20 do Frame() end
 local teleportsBefore, gapsBefore = countEvents("teleport"), countEvents("resume_after_gap")
-local dropBefore = ply.IKResult.bodyDrop
+local dropBefore = Data(ply).result.bodyDrop
 cvars.ik_foot_lod_distance = "1"
 local runs = 0
 for _ = 1, 40 do
   Frame()
-  if ply.IKResultFrame == frame then runs = runs + 1 end
+  if Data(ply).resultFrame == frame then runs = runs + 1 end
 end
 check("lod: far player solved every 4th frame", runs == 10, runs)
-check("lod: still active between updates", ply.IKActive)
-check("lod: the solver steps over all skipped frames", math.abs(ply.IKResult.debug.dt - 4 * dt) < 1e-9, ply.IKResult.debug.dt)
+check("lod: still active between updates", Data(ply).active)
+check("lod: the solver steps over all skipped frames", math.abs(Data(ply).result.debug.dt - 4 * dt) < 1e-9, Data(ply).result.debug.dt)
 check("lod: skipped frames are no teleport", countEvents("teleport") == teleportsBefore, countEvents("teleport") - teleportsBefore)
 check("lod: skipped frames are no pause", countEvents("resume_after_gap") == gapsBefore, countEvents("resume_after_gap") - gapsBefore)
-check("lod: body drop stays sane", math.abs(ply.IKResult.bodyDrop - dropBefore) < 3, ply.IKResult.bodyDrop - dropBefore)
+check("lod: body drop stays sane", math.abs(Data(ply).result.bodyDrop - dropBefore) < 3, Data(ply).result.bodyDrop - dropBefore)
 cvars.ik_foot_lod_distance = "0"
 Frame()
 Frame()
-check("lod off: every frame again", ply.IKResultFrame == frame)
+check("lod off: every frame again", Data(ply).resultFrame == frame)
 
 -- an error half way through applying, on a far (lod) player: whatever got
 -- applied comes off, the player is no longer "active", and the lod does not
@@ -408,30 +409,30 @@ do
   -- the lod may skip this frame: run until the ik actually runs (and throws)
   local threw = false
   for _ = 1, 4 do
-    local before = ply.IKFailCount or 0
+    local before = Data(ply).failCount or 0
     Frame()
-    if (ply.IKFailCount or 0) > before then threw = true break end
+    if (Data(ply).failCount or 0) > before then threw = true break end
   end
   RT.Apply.ApplyResult, ErrorNoHalt = realApply, realErr
   check("apply error: it threw", threw)
-  check("apply error: not active", not ply.IKActive)
+  check("apply error: not active", not Data(ply).active)
   local a = ply.manipAng[IDX[VB .. "R_Thigh"]] or Angle()
   check("apply error: half applied offsets removed", WITH_PAC or math.abs(a.p) + math.abs(a.y) + math.abs(a.r) < 0.01,
     string.format("%.2f %.2f %.2f", a.p, a.y, a.r))
   Frame()
-  check("apply error: next frame runs, no lod skip", ply.IKResultFrame == frame)
+  check("apply error: next frame runs, no lod skip", Data(ply).resultFrame == frame)
   cvars.ik_foot_lod_distance = "0"
   Frame()
 end
 cvars.ik_foot_max_distance = "300"
 ply.pos.x = ply.pos.x + 400
 Frame()
-check("max distance: far player keeps the plain animation", not ply.IKActive)
+check("max distance: far player keeps the plain animation", not Data(ply).active)
 cvars.ik_foot_max_distance = "3000"
 ply.pos.x = ply.pos.x - 400
 LocalPlayer = realLocalPlayer
 for _ = 1, 10 do Frame() end
-check("ik back for the local player", ply.IKActive and ply.IKResultFrame == frame)
+check("ik back for the local player", Data(ply).active and Data(ply).resultFrame == frame)
 
 -- stopping on the stairs after a walk: the last steps of the walk are not a
 -- re-step loop (the old check fired for two seconds after every stop)
@@ -538,7 +539,7 @@ MsgC = function(...) for _, v in ipairs({...}) do if type(v) == "string" and v:f
 for _ = 1, 240 do Frame() end
 check("at most 3 hard resets for a broken model", hardResets <= 3, hardResets)
 check("gave up once and said so", gaveUp == 1, gaveUp)
-check("gave up: ik off", not ply.IKActive)
+check("gave up: ik off", not Data(ply).active)
 check("gave up: no ik offsets left", not WITH_PAC and (function()
   local a = ply.manipAng[IDX[VB .. "R_Thigh"]] or Angle()
   return math.abs(a.p) + math.abs(a.y) + math.abs(a.r) < 0.01
@@ -548,11 +549,11 @@ RT.Controller.Calculate, RT.Apply.HardResetPlayer, ErrorNoHalt = realCalculate, 
 dt = realDt
 cvars.ik_foot_debug = DEBUG_LEVEL or "0"
 for _ = 1, 30 do Frame() end
-check("gave up: stays off for the same model", not ply.IKActive)
+check("gave up: stays off for the same model", not Data(ply).active)
 -- the manual reset is the second chance
 commands["ik_foot_hard_reset"]()
 for _ = 1, 30 do Frame() end
-check("ik back after ik_foot_hard_reset", ply.IKActive and ply.IKResultFrame == frame)
+check("ik back after ik_foot_hard_reset", Data(ply).active and Data(ply).resultFrame == frame)
 
 -- no skeleton for a long while (model loading, a sit addon moving the player
 -- away from its bones): not an error. no hard reset (it zeroes other addons'
@@ -566,12 +567,12 @@ do
   dt = 0.1
   for _ = 1, 300 do Frame() end
   check("no skeleton: no hard reset", hard == 0, hard)
-  check("no skeleton: never gave up", ply.IKGaveUpModel == nil, ply.IKGaveUpModel)
-  check("no skeleton: our offsets are off meanwhile", not ply.IKActive)
+  check("no skeleton: never gave up", Data(ply).gaveUpModel == nil, Data(ply).gaveUpModel)
+  check("no skeleton: our offsets are off meanwhile", not Data(ply).active)
   RT.Apply.BuildSkeleton, RT.Apply.HardResetPlayer = realBuild, realHardReset2
   dt = realDt2
   for _ = 1, 30 do Frame() end
-  check("no skeleton: ik back with the skeleton", ply.IKActive and ply.IKResultFrame == frame)
+  check("no skeleton: ik back with the skeleton", Data(ply).active and Data(ply).resultFrame == frame)
 end
 
 PIPELINE_FAILS = fails

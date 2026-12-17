@@ -227,12 +227,12 @@ end
 cvars.ik_foot_others, cvars.ik_foot_max_distance, cvars.ik_foot_lod_distance = "1", "3000", "1000"
 cvars.ik_foot_diag_history, cvars.ik_foot_diag_print = "1", "1"
 
-local ply = {
-  IKBones = { valid = true, boneCount = 60, followers = { {}, {} }, auxRoots = { 1 } },
-  IKResultFrame = 100,
-  IKResult = { bodyDrop = 2.5, debug = { restInfo = { value = 3.1, expected = 3.0 }, dropLimiter = "stair_line",
+local ply = { IKFoot = {
+  bones = { valid = true, boneCount = 60, followers = { {}, {} }, auxRoots = { 1 } },
+  resultFrame = 100,
+  result = { bodyDrop = 2.5, debug = { restInfo = { value = 3.1, expected = 3.0 }, dropLimiter = "stair_line",
     stairMode = true, stairBlend = 1, treadsPerStep = 1, measuredLeg = 39, modelScale = 0.87, velocity2D = 90 } },
-}
+} }
 function ply:GetModel() return "models/player/kleiner.mdl" end
 function ply:Alive() return true end
 function LocalPlayer() return ply end

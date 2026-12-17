@@ -2,6 +2,7 @@ if SERVER then return end
 if not IKFoot or not IKFoot.Runtime then return end
 
 local RT = IKFoot.Runtime
+local Data = RT.Data
 
 -- =====================================================================
 -- bone detection
@@ -376,9 +377,10 @@ local PENDING = { valid = false, pending = true }
 RT.PENDING_BONES = PENDING
 
 function RT.GetIKBones(ply)
+	local pd = Data(ply)
 	local model = ply:GetModel()
 	local body = RT.Profile.BodyValue(ply)
-	local bones = ply.IKBones
+	local bones = pd.bones
 	-- an outfit change (bodygroups) counts like a model change: other shoes
 	-- may hang on other bones
 	if bones and bones.model == model and bones.body == body and bones.boneCount == (ply:GetBoneCount() or 0) then return bones end
@@ -388,8 +390,8 @@ function RT.GetIKBones(ply)
 		-- its turn comes later. the old set's offsets still have to go now
 		if bones and RT.Apply and RT.Apply.StripIKFromBones then RT.Apply.StripIKFromBones(ply, bones) end
 		if bones then
-			ply.IKBones = nil
-			ply.IKBlendState = nil
+			pd.bones = nil
+			pd.blend = nil
 			if RT.State then RT.State.Reset(ply) end
 		end
 		return PENDING
@@ -401,12 +403,12 @@ function RT.GetIKBones(ply)
 		RT.Apply.StripIKFromBones(ply, bones)
 	end
 	if bones then
-		ply.IKBlendState = nil
+		pd.blend = nil
 		if RT.State then RT.State.Reset(ply) end
 	end
 
 	bones = BuildBoneSet(ply, model, body)
-	ply.IKBones = bones
+	pd.bones = bones
 	if fresh and RT.Profile.Preload(model, body, bones.boneCount) then nextAnalysis = RealTime() + ANALYSIS_GAP end
 	return bones
 end
@@ -502,9 +504,10 @@ end
 
 -- by hand: also a second chance for a player the ik gave up on
 local function ForgetGiveUp(ply)
-	ply.IKGaveUpModel = nil
-	ply.IKHardResets = nil
-	ply.IKFailCount = nil
+	local pd = Data(ply)
+	pd.gaveUpModel = nil
+	pd.hardResets = nil
+	pd.failCount = nil
 end
 
 function IKFoot.HardReset(ply)

@@ -13,6 +13,18 @@ if not IKFoot or not IKFoot.Config then return end
 IKFoot.Runtime = IKFoot.Runtime or {}
 local RT = IKFoot.Runtime
 
+-- everything the ik keeps per player lives in ONE field on the entity, so it
+-- can not collide with another addon's fields: ply.IKFoot
+function RT.Data(ply)
+	local d = ply.IKFoot
+	if not d then
+		d = {}
+		ply.IKFoot = d
+	end
+	return d
+end
+local Data = RT.Data
+
 RT.REFERENCE_LEG_LENGTH = 45
 
 RT.Colors = {
@@ -93,7 +105,7 @@ end
 local PARAM_REFRESH = 0.25
 function RT.GetParams(ply)
 	local now = RealTime()
-	local cache = ply.IKParamCache
+	local cache = Data(ply).params
 	if cache and cache._time and now >= cache._time and now - cache._time < PARAM_REFRESH then return cache end
 	cache = cache or {}
 	for _, entry in ipairs(IKFoot.Config.entries) do
@@ -104,6 +116,6 @@ function RT.GetParams(ply)
 		end
 	end
 	cache._time = now
-	ply.IKParamCache = cache
+	Data(ply).params = cache
 	return cache
 end
