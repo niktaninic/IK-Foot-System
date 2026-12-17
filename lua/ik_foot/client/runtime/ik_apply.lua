@@ -96,8 +96,8 @@ function Apply.BuildSkeleton(ply, bones)
 	end
 
 	-- bone lengths are rigid, measure once per model AND scale (SetModelScale
-	-- at runtime changes them). only cache sane values, on the very first
-	-- frame the matrices can still be garbage
+	-- at runtime changes them). only cache sane values: on the very first
+	-- frame the matrices can be complete garbage
 	local measureKey = bones.model .. "@" .. string.format("%.3f", modelScale)
 	if pd.measuredModel ~= measureKey then
 		local l, r = legs.left, legs.right
@@ -156,8 +156,9 @@ function Apply.ResetPlayer(ply, bones)
 end
 
 function Apply.HardResetPlayer(ply)
-	-- the nuclear reset. bypasses the blend layer and zeros every bone we
-	-- could ever have touched, on this model and on the bone set we cached
+	-- the nuclear reset. bypasses the blend layer and zeros every bone we could
+	-- ever have touched, on this model and on the bone set we cached. last
+	-- resort: it takes other addons' bones down with it
 	local list = {}
 	for _, set in ipairs({ Data(ply).bones or {}, RT.GetIKBones(ply) }) do
 		if set.valid then

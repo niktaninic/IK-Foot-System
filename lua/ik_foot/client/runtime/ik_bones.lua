@@ -8,8 +8,8 @@ local Data = RT.Data
 -- bone detection
 -- =====================================================================
 -- bone 0 is not always the body root, and not every bone with parent == -1
--- belongs to the body: models carry hair roots, helper / ik / attachment
--- bones and bones merged in from $includemodel. so:
+-- belongs to the body: models ship hair roots, helper / ik / attachment
+-- bones, stuff merged in from $includemodel and god knows what else. so:
 --   * the body root is the topmost ancestor of the thigh bones
 --   * extra roots only follow the body if mesh vertices are actually skinned
 --     to them (or their children) and they are not obvious helper bones
@@ -129,7 +129,7 @@ local function FindBodyBones(ply, bones)
 	bones.pelvis = LookupFirst(ply, BONE_NAMES.pelvis)
 	bones.leanBone = LookupFirst(ply, BONE_NAMES.spine)
 
-	-- body root = topmost ancestor of the legs. NOT blindly bone 0
+	-- body root = topmost ancestor of the legs. NOT blindly bone 0, bone 0 lies
 	local root = bones.lThigh
 	for _ = 1, 256 do
 		local parent = ply:GetBoneParent(root)
@@ -146,7 +146,8 @@ end
 
 -- extra root bones that must follow the body drop: a root counts as
 -- "visible" if it or any bone under it is skinned. without weight data we
--- cant tell hair from helpers, so they are left alone
+-- can't tell hair from helpers, so they are left alone. when in doubt,
+-- don't move it
 local function FindAuxRoots(ply, root, mesh, count)
 	local auxRoots = {}
 	if not mesh.hasWeights then return auxRoots end
@@ -237,7 +238,8 @@ local function JudgeCandidate(ply, f, bone, centre)
 	elseif d[side] >= radius then
 		entry.verdict = "too_far"
 	elseif d[other] < math.huge and d[side] > 0.6 * d[other] then
-		-- about as close to both feet: skirt hem, coat tail, hair
+		-- about as close to both feet: skirt hem, coat tail, hair. whatever it
+		-- is, it's not a shoe
 		entry.verdict = "ambiguous_side"
 	elseif anchor and anchorSide ~= side then
 		entry.verdict = "other_leg"
@@ -265,8 +267,9 @@ end
 -- foot followers: geometry skinned around a foot (shoes, socks, heels,
 -- anklets) to bones that do NOT inherit the foot's motion. some models hang
 -- those bones off the pelvis or the calf; the animation keeps them on the
--- foot, but when the ik moves the foot they would be left behind (shoes
--- floating under the stairs). they get the same transform the foot gets.
+-- foot, but when the ik moves the foot they are left behind (shoes hovering
+-- under the stairs on their own, very spooky). they get the same transform
+-- the foot gets.
 -- a model-level follower that was taken for an extra root leaves auxRoots
 local function FindFollowers(ply, bones, mesh, auxRoots, count)
 	local followers, analysis = {}, {}
@@ -474,7 +477,8 @@ function IKFoot.MeasureModel(ply)
 	return suggested, nil, info
 end
 
--- auto applies settings on model change. without this everything looks wrong after playermodel swap
+-- auto applies settings on model change: every playermodel is a special
+-- snowflake and the previous one's numbers are wrong for it
 function IKFoot.AutoApplyModelSettings(ply)
 	if not IsValid(ply) or ply ~= LocalPlayer() then return end
 

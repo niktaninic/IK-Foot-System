@@ -4,8 +4,8 @@ if not IKFoot or not IKFoot.Runtime then return end
 -- =====================================================================
 -- diagnostics
 -- =====================================================================
--- everything here observes, nothing changes the ik state, so running any of
--- the commands keeps the problem being investigated intact.
+-- everything here only looks. nothing changes the ik state, so running any
+-- of the commands won't make the bug you're chasing politely disappear.
 --
 -- stages in the recorded data:
 --   anim   : bone transforms read after removing our manipulations (clean pose)
@@ -87,7 +87,8 @@ local function A(a, d)
 end
 
 -- converts arbitrary values (vectors, angles, entities, nested tables) into
--- plain json data. bounded depth so a stray reference can't explode a dump
+-- plain json data. bounded depth, so a stray reference can't turn a dump
+-- into a 2 GB json monster
 local function Plain(value, depth)
 	depth = depth or 0
 	local t = type(value)

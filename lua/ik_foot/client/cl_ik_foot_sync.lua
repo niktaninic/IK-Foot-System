@@ -4,16 +4,18 @@ if not IKFoot or not IKFoot.Config then return end
 local lastConfigSync = 0
 local lastSignature = nil
 local lastSendTime = 0
--- the server silently drops updates that arrive too fast, so resend now and
--- then even if nothing changed or the two sides could stay out of sync
+-- the server drops updates that come in too fast and tells nobody, so resend
+-- every few seconds anyway. cheap insurance against both sides quietly
+-- believing different things
 local RESEND_INTERVAL = 5
 local configUpdateMessageName = "IKFoot_ConfigUpdate"
 local broadcastMessageName = "IKFoot_ConfigBroadcast"
 local configProtocolVersion = 4 -- must match sv_ik_foot_sync.lua
 
--- other players' settings as the server relays them, by UserID: a player's
--- entity may not exist on this client yet when its settings arrive.
--- read by RT.GetIKParam; a player not in here uses the defaults
+-- other players' settings as the server relays them, keyed by UserID: their
+-- entity may not even exist on this client yet when the packet shows up.
+-- source networking, everybody. read by RT.GetIKParam; a player not in here
+-- gets the defaults
 IKFoot.RemoteConfig = IKFoot.RemoteConfig or {}
 
 local function ReadEntryValue(entry)

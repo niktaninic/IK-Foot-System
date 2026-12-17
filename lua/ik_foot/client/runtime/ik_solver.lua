@@ -14,8 +14,9 @@ local DEG = 180 / math.pi
 local MIN_REACH_FRAC = 0.30 -- knee never folds tighter than this fraction of the leg
 local MAX_REACH_FRAC = 0.999
 
--- every formula below assumes right-handed axis rotations. verify that once
--- against the engine instead of trusting it: +90 around +Z must turn +X into +Y
+-- every formula below assumes right-handed axis rotations. checked once
+-- against the engine instead of trusted: +90 around +Z must turn +X into +Y.
+-- trust issues, but earned ones
 local HANDED = 1
 do
 	local probe = Angle(0, 0, 0)
@@ -150,7 +151,8 @@ function Solver.SolveLeg(leg, drop, target, footTargetAng, poleHint)
 	-- a world rotation R applied to a bone with orientation O equals the local
 	-- manipulation O^-1 R O: same angle, axis expressed in the bone's frame.
 	-- building it from the axis directly never goes through world-space euler
-	-- angles, which are degenerate for leg bones (they point straight down)
+	-- angles, which are degenerate for leg bones (they point straight down,
+	-- gimbal lock says hi)
 	local thighManip = AxisAngleLocal(leg.thighAng, axT, angT)
 	-- the calf frame has already been carried by the thigh rotation:
 	-- local axis = calf^-1 * thighRot^-1 * axC

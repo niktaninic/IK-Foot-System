@@ -44,8 +44,8 @@ local function BuildResult(c)
 			velocity2D = c.vel2D, vertVel = c.velZ,
 			lHitCount = leftC and leftC.hitCount or -1, rHitCount = rightC and rightC.hitCount or -1,
 			idleActive = c.idle.active, idleCandidateTime = c.idle.candidateTime or 0,
-			-- "modelScale" holds the leg scale: the diagnostics and existing
-			-- dumps read it under that name
+			-- "modelScale" holds the leg scale. yes, the name is a lie. the
+			-- diagnostics and existing dumps read it under that name, so it stays
 			modelScale = c.scale, measuredLeg = c.legLength,
 			restHeight = c.restH, soleCorrection = c.soleCorr,
 			stairMode = state.stairs.active, stairBlend = c.procBlend,

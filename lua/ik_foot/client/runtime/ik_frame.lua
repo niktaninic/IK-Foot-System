@@ -57,8 +57,8 @@ local function BeginFrame(c)
 	-- after a pause (first person, out of view, ik toggled off, model loading)
 	-- the locks, springs and the last origin still describe where the player
 	-- was back then. resuming from them sweeps the feet and the body across
-	-- the gap, or reads the whole walk as one stair pop. start fresh instead
-	-- and keep the calibration
+	-- the gap, or reads the whole walk as one giant stair pop. start fresh and
+	-- keep the calibration
 	local frameNo = FrameNumber()
 	if state.lastFrame and frameNo - state.lastFrame > frames and now - (state.lastTime or now) > RESUME_GAP then
 		Event(c, nil, "resume_after_gap", { frames = frameNo - state.lastFrame, seconds = now - state.lastTime })
@@ -94,8 +94,9 @@ local function BeginFrame(c)
 	local originRise = prevOrigin and (origin.z - prevOrigin.z - groundVel.z * frameDt) or 0
 	local jump, teleport = State.ConsumeOriginJump(state, origin, vel + groundVel, frameDt, onGround, scale)
 	if teleport then
-		-- respawn nearby, teleporter, admin goto, big network correction: all
-		-- smoothed state refers to the old place. keep only the calibration
+		-- respawn nearby, teleporter, admin goto, a big network correction:
+		-- whatever it was, the smoothed state refers to a place we're no longer
+		-- at. keep only the calibration
 		Event(c, nil, "teleport", { origin = origin })
 		State.SoftRecover(ply)
 		state = State.Get(ply)

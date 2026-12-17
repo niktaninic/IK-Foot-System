@@ -74,7 +74,8 @@ end
 
 function State.HardReset(ply)
 	local pd = Data(ply)
-	-- nuclear wipe. clears absolutely everything including bone cache
+	-- nuclear wipe: everything, bone set and model included. the "have you
+	-- tried turning it off and on again" of this addon
 	State.Reset(ply)
 	pd.bones = nil
 	pd.lastKnownModel = nil
@@ -221,9 +222,9 @@ function State.UpdateFootLock(footState, data)
 	return lockZ
 end
 
--- source moves the player origin up/down a whole step in one tick when it
--- walks over a stair (and snaps down when walking off one). fed straight
--- into the body height, the body would pop a full step at a time. these
+-- source moves the player origin up/down a whole step in ONE tick when it
+-- walks over a stair (and snaps down walking off one). feed that straight
+-- into the body height and the body pops a full step at a time. these
 -- discrete jumps are returned so the smoothed values can be shifted to stay
 -- put in world space.
 -- velZ must include the velocity of whatever the player stands on, or a fast
@@ -247,7 +248,8 @@ function State.ConsumeOriginJump(runtimeState, origin, vel, dt, onGround, scale)
 	return jump, teleport
 end
 
--- critically damped spring (same formula as unity's SmoothDamp)
+-- critically damped spring (same formula as unity's SmoothDamp, no point
+-- reinventing that wheel at 4 am)
 function State.Spring(current, velocity, target, smoothTime, dt)
 	if not (IsFiniteNumber(current) and IsFiniteNumber(velocity) and IsFiniteNumber(target)) then
 		return IsFiniteNumber(target) and target or 0, 0

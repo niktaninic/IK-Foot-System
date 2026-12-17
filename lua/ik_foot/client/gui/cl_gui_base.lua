@@ -13,8 +13,9 @@ local function Data(ply) return ply.IKFoot or NO_DATA end
 -- =====================================================================
 -- settings menu: ik_foot_menu, !ikfoot / /ikfoot, spawn menu > Utilities
 -- =====================================================================
--- every control reads its cvar when it is drawn, so the menu always shows
--- the current values (console, presets, auto config) without refreshing
+-- every control reads its cvar when it's drawn, so the menu always shows
+-- what is actually set (console, presets, auto config) and nobody has to
+-- remember to refresh anything. nobody including me
 
 local OPEN_MENU_NET = "IKFoot_OpenMenu"
 local PRESET_FILE = "ik_foot_presets.txt"
@@ -51,7 +52,8 @@ surface.CreateFont("IKFoot.Mono", { font = "Courier New", size = 14, weight = 60
 
 local function Runtime() return IKFoot.Runtime end
 
--- invisible container (Paint = nil would fall back to the skin's background)
+-- invisible container. Paint = nil does NOT mean invisible, it means "draw
+-- the skin's background". thanks, derma
 local function NoPaint() end
 
 -- docking with the numbers remembered: card heights are added up from them
@@ -234,8 +236,8 @@ end
 local OWN_CVARS = {}
 for _, spec in ipairs(ALL_SPECS) do OWN_CVARS[spec.cvar] = spec end
 
--- refilled in place: the pages hold this very table, a new one would leave
--- them looking at the old presets
+-- refilled in place, never replaced: the pages hold this exact table. hand
+-- them a new one and they keep showing the old presets forever
 local function LoadPresets()
 	local json = file.Exists(PRESET_FILE, "DATA") and file.Read(PRESET_FILE, "DATA")
 	local decoded = json and util.JSONToTable(json)
@@ -260,8 +262,8 @@ local function CurrentSettings()
 	return settings
 end
 
--- only the addon's own cvars: a preset file is plain json in data/ and must
--- not be able to set anything else
+-- only the addon's own cvars. a preset is a json file anybody can edit, it
+-- does not get to run sv_cheats 1 on your behalf
 local function ApplySettings(settings)
 	for name, value in pairs(settings) do
 		local entry = OWN_CVARS[name]
@@ -294,8 +296,8 @@ local function IKStatus()
 	local cv = GetConVar("ik_foot")
 	if cv and not cv:GetBool() then return "off", "Turned off" end
 	if not ply:Alive() then return "warn", "Paused while dead" end
-	-- the ik gave up on this model after repeated errors (see the console).
-	-- checked before "not drawn", which would otherwise be shown instead
+	-- the ik gave up on this model (the console has the gory details). checked
+	-- before "not drawn", or that's what you'd see and go hunt the wrong bug
 	if Data(ply).gaveUpModel and Data(ply).gaveUpModel == ply:GetModel() then
 		return "bad", "Stopped after repeated errors - Reset character to retry"
 	end

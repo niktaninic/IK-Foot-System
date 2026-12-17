@@ -77,7 +77,7 @@ local TEXT = {
 
 -- what goes over the network: everything that shapes YOUR character for the
 -- people who see it. localOnly entries (the debug overlay) are this client's
--- business only: other players have no use for your overlay level
+-- business only: nobody else cares how many debug boxes you're looking at
 IKFoot.Config.byKey = {}
 IKFoot.Config.synced = {}
 for _, entry in ipairs(IKFoot.Config.entries) do
@@ -92,9 +92,10 @@ end
 
 function IKFoot.Config.ClampNumber(entry, value)
 	value = tonumber(value)
-	-- nan passes straight through math.Clamp. it can come from a broken cvar
-	-- or a crafted net message, and the server forwards these values to
-	-- every client
+	-- nan passes straight through math.Clamp (nan compares false with
+	-- everything, so neither bound ever applies). it can come from a broken
+	-- cvar or a crafted net message, and the server forwards these values to
+	-- every client. so: no
 	if not value or value ~= value then
 		value = tonumber(entry.default) or entry.min
 	end

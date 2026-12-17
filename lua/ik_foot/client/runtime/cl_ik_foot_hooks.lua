@@ -32,14 +32,14 @@ end
 
 -- escalation ladder: soft recover -> reset through the blend layer -> the
 -- nuclear option. ResetPlayer calls State.Reset, which clears failCount, so
--- the count is put back after a reset: otherwise, when the reset cooldown
--- ends before the count climbs again (below ~20 fps), the ladder never gets
--- past the first reset.
+-- the count is put back after a reset. skip that and below ~20 fps the
+-- reset cooldown ends before the count climbs again, and the ladder never
+-- gets past the first rung. that one was fun to find.
 --
 -- the ladder has a top: a hard reset also zeroes other addons' manipulations
--- on those bones, so after MAX_HARD_RESETS the ik is switched off for that
--- player until its model changes (or ik_foot_hard_reset). a hard reset
--- counts for HARD_RESET_MEMORY seconds
+-- on those bones, so after MAX_HARD_RESETS we stop, switch the ik off for
+-- that player until its model changes (or ik_foot_hard_reset) and go get a
+-- coffee. a hard reset counts for HARD_RESET_MEMORY seconds
 local MAX_HARD_RESETS = 3
 local HARD_RESET_MEMORY = 30
 
@@ -55,9 +55,10 @@ local function GiveUp(ply)
 end
 
 -- hardReset: only for real errors. "no skeleton" is a state, not a crash: a
--- model still loading, a sit-anywhere addon moving the player away from its
--- bones. hard resets (zeroing other addons' bones) and giving up would be
--- wrong for it, so it stops at the harmless reset and keeps checking
+-- model still loading, a sit-anywhere addon parking the player somewhere
+-- weird. hard resets would wipe other addons' bones for nothing, and giving
+-- up on someone because they sat on a chair is just rude. so: the harmless
+-- reset, then keep checking
 local function HandleFailure(ply, bones, threshold, hardReset)
 	local pd = Data(ply)
 	local fails = (pd.failCount or 0) + 1
@@ -91,9 +92,10 @@ local function HandleFailure(ply, bones, threshold, hardReset)
 	end
 end
 
--- errors reach the console without the debug overlay, or the feet just stop
--- working without a word: every new message is printed once (with a hint),
--- repeats of the same one stay quiet for a minute, every 5 s with debug on
+-- errors go to the console even without the debug overlay, otherwise the
+-- feet just stop working and the bug report says "it broke". every new
+-- message once (with a hint), the same one again after a minute, every 5 s
+-- with debug on
 local ERROR_REPEAT = 60
 local ERROR_REPEAT_DEBUG = 5
 local errorSeen, errorKinds = {}, 0
@@ -104,8 +106,8 @@ local function ReportError(ply, err)
 	local last = errorSeen[msg]
 	if last and now - last < (debugOn and ERROR_REPEAT_DEBUG or ERROR_REPEAT) then return end
 	local first = last == nil
-	-- a message with an entity index or a number in it is "new" every time;
-	-- keep the table from growing forever on a long session
+	-- a message with an entity index or a number in it is "new" every time.
+	-- capped, or a long session turns this into a memory leak with extra steps
 	if first then
 		errorKinds = errorKinds + 1
 		if errorKinds > 64 then errorSeen, errorKinds = {}, 1 end
@@ -117,7 +119,8 @@ local function ReportError(ply, err)
 end
 
 -- read the pose, solve, apply. a plain function for pcall: an inline closure
--- would be a new garbage object per player per frame
+-- is a fresh garbage object per player per frame, and the GC already has
+-- enough reasons to hate us
 local function RunIK(ply, bones, params)
 	local t0 = Perf.on and Perf.Now()
 	local skeleton = RT.Apply.BuildSkeleton(ply, bones)
@@ -133,10 +136,10 @@ local function RunIK(ply, bones, params)
 	return result
 end
 
--- respawned: remove our offsets through the blend layer and start the ik
--- state fresh. no hard reset: that would zero other addons' manipulations
--- and forget the model (auto configuration and its chat message on every
--- respawn). false: not this frame
+-- respawned: take our offsets off through the blend layer and start fresh.
+-- NOT a hard reset: that also nukes other addons' bones and forgets the
+-- model, i.e. auto config plus chat spam on every single respawn.
+-- false: not this frame
 local function CheckAlive(ply)
 	local pd = Data(ply)
 	local alive = ply:Alive()
@@ -168,10 +171,10 @@ local function CheckDistance(ply)
 	return LodStride(distSqr)
 end
 
--- lod: a far player keeps last frame's offsets on its bones (they stay on
--- the entity until we change them, on top of the new animation) and skips
--- the whole read-solve-apply, both bone setups included. true: skip this
--- frame
+-- lod: a far player keeps last frame's offsets (they stay on the entity
+-- until we touch them, on top of the new animation) and skips the whole
+-- read-solve-apply, both bone setups included. from that far away nobody is
+-- counting toes. true: skip this frame
 local function LodSkips(ply, lodStride)
 	local pd = Data(ply)
 	if lodStride <= 1 or not pd.active then return false end
@@ -198,11 +201,11 @@ local function WatchModelSwap(ply, params)
 	end)
 end
 
--- read the clean animated pose: remove our offsets and rebuild the bones.
--- that makes two bone setups per player per frame (this one and the draw's),
--- the price of reading the pose without our own ik in it: a pose read with
--- the ik still on makes the ik compute on top of itself (jittering feet, see
--- the pac note in ik_blend.lua). ik_foot_perf shows what it costs
+-- read the clean animated pose: strip our offsets, rebuild the bones. yes,
+-- that's two bone setups per player per frame (this one and the draw's).
+-- no, this one can't go: read the pose with the ik still on and the ik
+-- computes on top of itself, feet jitter, see the pac rant in ik_blend.lua.
+-- ik_foot_perf tells you what it costs
 local function ReadCleanPose(ply, bones)
 	local t0 = Perf.on and Perf.Now()
 	RT.Apply.StripIKFromBones(ply, bones)
@@ -219,10 +222,10 @@ end
 local function OnError(ply, bones, err)
 	ReportError(ply, err)
 	if RT.Diag then RT.Diag.Event(ply, "process_error", nil, { error = tostring(err), fails = (Data(ply).failCount or 0) + 1 }) end
-	-- same as "no skeleton" below: no offsets on the bones, so say so, or a
-	-- lod player would "keep" offsets that are not there. the error may have
-	-- come half way through ApplyResult with some bones already set: those
-	-- come off first, a flag of nil must mean nothing is left
+	-- same deal as "no skeleton" below: no offsets on the bones, so say so, or
+	-- a lod player "keeps" offsets that aren't there. the error may have come
+	-- half way through ApplyResult with some bones already set: those come off
+	-- first. nil has to mean "nothing left", not "probably nothing left"
 	pcall(RT.Apply.StripIKFromBones, ply, bones)
 	Data(ply).active = nil
 	HandleFailure(ply, bones, 5, true)
@@ -286,10 +289,10 @@ local function ProcessPlayer(ply)
 	end
 end
 
--- PrePlayerDraw: the ik has to be on the bones before this frame's draw, or
--- every pose shows one frame late (feet trailing the ground at speed). runs
--- once per frame even when the player is drawn several times (mirrors,
--- water reflections)
+-- PrePlayerDraw: the ik has to be on the bones BEFORE this frame's draw,
+-- otherwise every pose is a frame late and the feet trail behind at speed
+-- like they're on a leash. runs once per frame even when the player gets
+-- drawn several times (mirrors, water reflections)
 hook.Add("PrePlayerDraw", "IKFoot_PrePlayerDraw", function(ply)
 	if not IsValid(ply) then return end
 	local frame = FrameNumber()

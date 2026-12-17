@@ -36,14 +36,15 @@ local function TraceFilter()
 	return filterList
 end
 
--- visible geometry only. MASK_PLAYERSOLID also hits player clip brushes,
--- which many maps lay over stairs as an invisible ramp: feet would stand on
--- the ramp, up to a step above the treads, and the stair scanner would see
--- a smooth slope instead of steps
+-- visible geometry only. MASK_PLAYERSOLID also hits player clip brushes, and
+-- mappers LOVE laying those over stairs as an invisible ramp: feet would
+-- stand on air up to a step above the treads and the stair scanner would
+-- see a smooth slope. no thanks
 local traceData = { mask = MASK_SOLID }
 local traceOut = {}
--- reused: the engine reads start / end when the trace runs, and this runs
--- 10-60 times per player per frame (each new Vector is garbage to collect)
+-- reused vectors: the engine reads start / end when the trace runs, and this
+-- runs 10-60 times per player per frame. every new Vector here is a little
+-- gift to the garbage collector
 local traceEnd = Vector()
 local traceStart = Vector()
 

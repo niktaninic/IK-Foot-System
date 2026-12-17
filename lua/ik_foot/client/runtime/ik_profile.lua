@@ -167,14 +167,14 @@ end
 -- coats that live in a bodygroup (outfit choices) must be in the analysis,
 -- or their bones are never found as foot followers.
 --
--- gmod has no getter for an entity's combined "body" value and the wiki does
--- not say how util.GetModelMeshes' bodygroupMask is built, so this is the
--- source engine's own encoding (studio.cpp, m_nBody): every bodygroup adds
--- value * base, where base is the product of the option counts of the groups
--- before it. ik_foot_profile_model prints the vertex counts for mask 0 and
--- for your bodygroups. if the engine returns a mesh without any bone weights
--- for a mask, the analysis falls back to mask 0 (every bodygroup on its
--- first option)
+-- gmod has no getter for an entity's combined "body" value and the wiki is
+-- dead silent on how util.GetModelMeshes' bodygroupMask is built, so this is
+-- an educated guess: the source engine's own encoding (studio.cpp, m_nBody).
+-- every bodygroup adds value * base, where base is the product of the option
+-- counts of the groups before it. ik_foot_profile_model prints the vertex
+-- counts for mask 0 and for your bodygroups, so the guess can be checked.
+-- if the engine returns a mesh without any bone weights for a mask, the
+-- analysis falls back to mask 0 (every bodygroup on its first option)
 local function BodyValue(ply)
 	if not (isfunction(ply.GetNumBodyGroups) and isfunction(ply.GetBodygroup) and isfunction(ply.GetBodygroupCount)) then
 		return 0
@@ -201,14 +201,14 @@ RT.ProfileKey = ProfileKey
 -- =====================================================================
 -- model profile cache on disk (data/ik_foot/models/*.json)
 -- =====================================================================
--- the mesh read above is paid once per model per SESSION otherwise: every
--- map change and every rejoin a full server's worth of playermodels is
--- chewed through again. the result is small (a few numbers per bone), so it
--- is kept on disk, keyed by the model path, the .mdl file's size (a workshop
--- update changes it) and the model's bone count. bump ANALYSIS_VERSION
--- whenever AnalyzeMesh / ReadBindAnkles start to compute something else.
--- everything is stored as plain numbers and arrays: no trust in how vectors
--- or numeric keys survive the json round trip
+-- without this the mesh read above is paid once per model per SESSION:
+-- every map change, every rejoin, a full server's worth of playermodels
+-- chewed through again. the result is tiny (a few numbers per bone), so it
+-- goes to disk, keyed by model path, .mdl file size (a workshop update
+-- changes it) and bone count. bump ANALYSIS_VERSION whenever AnalyzeMesh /
+-- ReadBindAnkles start computing something else, or enjoy debugging a stale
+-- cache. plain numbers and arrays only: I don't trust vectors or numeric
+-- keys to survive a json round trip, and neither should you
 
 -- 2: one file per model AND bodygroup combination
 local ANALYSIS_VERSION = 2

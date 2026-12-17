@@ -10,15 +10,16 @@ local Data = RT.Data
 -- the ik only ever adds/removes its OWN contribution (a delta) on top of
 -- whatever else is on a bone, so other addons keep working.
 --
--- pac3: while a player wears pac parts, pac.ManipulateBone* does not touch
--- the entity, it only stores the value in ply.pac_boneanim. pac copies that
--- to the entity in PreDrawOpaqueRenderables (pac.ResetBones) and then adds
--- its bone parts on top. through pac's api, our "remove ik, read the
--- animated pose" step would remove nothing until the next frame and the ik
--- would be computed on top of its own previous result (jittering feet, legs
--- folding, rest height drifting under the floor). so the delta is applied to
--- the entity directly (effective right away) AND mirrored into pac_boneanim
--- so pac's next reset rebuilds the same state.
+-- pac3. while a player wears pac parts, pac.ManipulateBone* doesn't touch
+-- the entity at all, it only writes ply.pac_boneanim, and pac copies that
+-- onto the entity later, in PreDrawOpaqueRenderables (pac.ResetBones), with
+-- its bone parts on top. go through pac's api and our "remove ik, read the
+-- animated pose" step removes nothing until next frame, so the ik computes
+-- on top of its own previous result: jittering feet, folding legs, ankles
+-- sinking into the floor. the full horror show. so the delta goes straight
+-- onto the entity (works right away) AND is mirrored into pac_boneanim so
+-- pac's next reset rebuilds the same thing. it's ugly, it works, don't
+-- touch it.
 
 local function UsePAC()
 	return istable(pac) and isfunction(pac.IsEnabled) and pac.IsEnabled()
@@ -114,9 +115,10 @@ function RT.ApplyBlendedBonePosition(ply, bone, offset)
 	entry.store = newStore and SetVec(entry.store, newStore) or nil
 end
 
--- rotations are composed, not added per euler component: with another
+-- rotations are composed, not added per euler component. with another
 -- manipulation on the same bone, euler(a) + euler(b) is not the rotation a*b
--- the solver assumed (it computes our offset on top of the pose it read)
+-- no matter how much you want it to be, and the solver computed our offset
+-- on top of the pose it read
 local function ComposeAng(a, b)
 	local _, r = LocalToWorld(vector_origin, b, vector_origin, a)
 	return r

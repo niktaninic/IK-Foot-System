@@ -19,7 +19,8 @@ local SWING_MAX_TIME = 0.45
 -- =====================================================================
 -- a proper stair gait: feet alternate and each foot lands on a real tread,
 -- `treadsPerStep` treads ahead of the other foot. the walk animation's own
--- stride covers 2-4 treads, so following it skips stairs.
+-- stride covers 2-4 treads, so follow it and your character takes stairs
+-- like a mountain goat.
 
 -- a scan is 41 traces, so it runs only as often as needed: near steps every
 -- SCAN_INTERVAL or 6 units of motion; over smooth ground once the player is
@@ -293,8 +294,8 @@ local function GaitTarget(k, trail, trailSide, sLead, sTrail)
 	-- the lead foot still stands on the floor (or a landing) and the first
 	-- step is further away than a stride and a half: walk on the floor up to
 	-- it. the stepper takes over as soon as stairs are in sight, 25-40 units
-	-- early; sending the first foot all the way onto the first step left the
-	-- other one 24 units behind the body
+	-- early, and one giant leap onto the first step would leave the other foot
+	-- way behind the body
 	local leadTread = scan.treads[leadIdx]
 	local stepLen = math.max(k.strideAdvance, 0.3 * data.legLength)
 	if leadTread and sTo - sLead > 1.6 * stepLen then
@@ -479,8 +480,9 @@ function State.UpdateStepper(runtimeState, data)
 	local maxTreads = math.max(1, math.floor(data.legLength * 0.8 / depth))
 	local treadsPerStep = PickTreadsPerStep(stepper, data, depth, maxTreads, maxCadence)
 
-	-- sprinting: no believable one-foot-per-stair gait exists, blend the legs
-	-- back to the animation (which still gets the per-foot height correction)
+	-- sprinting: there is no believable one-foot-per-stair gait at that speed.
+	-- blend the legs back to the animation (which still gets the per-foot
+	-- height correction) and pretend nothing happened
 	local cadenceNeeded = data.speed / (maxTreads * depth)
 	stepper.tooFast = cadenceNeeded > maxCadence * (stepper.tooFast and 1.25 or 1.4)
 	if stepper.tooFast then active = false end

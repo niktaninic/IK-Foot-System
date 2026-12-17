@@ -13,8 +13,9 @@ if not IKFoot or not IKFoot.Config then return end
 IKFoot.Runtime = IKFoot.Runtime or {}
 local RT = IKFoot.Runtime
 
--- everything the ik keeps per player lives in ONE field on the entity, so it
--- can not collide with another addon's fields: ply.IKFoot
+-- everything the ik keeps per player lives in ONE field on the entity,
+-- ply.IKFoot. one name to collide with instead of twenty, and you can dump
+-- the whole thing from the console when it misbehaves
 function RT.Data(ply)
 	local d = ply.IKFoot
 	if not d then
@@ -37,9 +38,9 @@ RT.CVars = RT.CVars or {}
 for _, entry in ipairs(IKFoot.Config.entries) do
 	local default = entry.default
 	if entry.type == "bool" then default = default and 1 or 0 end
-	-- not userinfo: the values reach the server through IKFoot_ConfigUpdate,
-	-- userinfo would send every change a second time. min/max make the engine
-	-- clamp what is typed into the console
+	-- not userinfo: the values already reach the server via IKFoot_ConfigUpdate,
+	-- userinfo would just ship every change twice for fun. min/max make the
+	-- engine clamp whatever gets typed into the console at 3 am
 	RT.CVars[entry.key] = CreateClientConVar(entry.cvar, tostring(default), true, false, entry.desc, entry.min, entry.max)
 end
 
@@ -54,7 +55,8 @@ RT.ClientCVars.lod_distance = CreateClientConVar("ik_foot_lod_distance", "1000",
 	"Other players further away than this get the IK every 2nd frame, every 3rd at twice the distance... (0 = always every frame)", 0, 5000)
 
 -- one-time migration. older versions stored model-specific values in cvars
--- (leg length, double-scaled drops etc) that mean something else now
+-- (leg length, double-scaled drops etc) that mean something else now. reset
+-- them once and never speak of it again
 do
 	local versionCvar = CreateClientConVar("ik_foot_config_version", "0", true, false, "Internal: IK Foot config layout version")
 	if versionCvar:GetInt() < IKFoot.CONFIG_VERSION then
@@ -111,9 +113,9 @@ function RT.GetIKParamBool(ply, key)
 	return entry and entry.default and true or false
 end
 
--- all params for one player. reading ~40 cvars / networked floats (each a
--- call into the engine, plus range checks) every frame for every player is
--- wasted work: settings change rarely, a quarter second delay is invisible
+-- all params for one player, cached. ~40 cvars (engine calls, range checks)
+-- per player per frame is a lot of work for values that change roughly
+-- never. nobody notices a slider taking a quarter second to kick in
 local PARAM_REFRESH = 0.25
 function RT.GetParams(ply)
 	local now = RealTime()

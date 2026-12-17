@@ -50,14 +50,14 @@ local function AlignToNormal(ang, normal, weight)
 end
 
 -- stairs: the body follows the staircase itself, not the feet. the foot
--- requirements change in jumps whenever a foot lifts off or lands; following
--- them moves the body in bursts. the profile under the hips averaged over one
--- tread depth is a straight ramp through the tread centres; the body rides
--- that ramp, crouched as far as the feet turned out to need (taken at once,
--- forgotten slowly, so after the first step the reach limit stops kicking
--- in). the foot requirements stay a floor. returns the new desired drop, the
--- limiter name and the rate the target moves at (drop units / s), or nil off
--- the stairs
+-- requirements change in jumps whenever a foot lifts off or lands; follow
+-- them and the body hiccups its way up. the profile under the hips averaged
+-- over one tread depth is a straight ramp through the tread centres; the
+-- body rides that ramp, crouched as far as the feet turned out to need
+-- (taken at once, forgotten slowly, so after the first step the reach limit
+-- stops kicking in). the foot requirements stay a floor. returns the new
+-- desired drop, the limiter name and the rate the target moves at (drop
+-- units / s), or nil off the stairs
 local function StairBodyTarget(c, desired, extra, reachDrop)
 	local scan, scale, procBlend, origin, body = c.scan, c.scale, c.procBlend, c.origin, c.body
 	local depth = scan.depth > 0 and scan.depth or 12 * scale
@@ -98,8 +98,8 @@ local function UpdateBodyDrop(c)
 	local scale, dt, onGround, body, feet, procBlend = c.scale, c.dt, c.onGround, c.body, c.feet, c.procBlend
 
 	-- only feet that carry weight decide how low the body goes. a foot in the
-	-- air that cant reach its target simply stays a bit more bent, it must not
-	-- yank the whole body down for a frame or two
+	-- air that can't reach its target just stays a bit more bent; it does not
+	-- get to yank the whole body down for a frame or two
 	local minL, maxL = Solver.DropLimits(c.sk.left, feet.left.target)
 	local minR, maxR = Solver.DropLimits(c.sk.right, feet.right.target)
 	c.dropLimits = { left = { min = minL, max = maxL }, right = { min = minR, max = maxR } }
@@ -150,8 +150,9 @@ local function UpdateBodyDrop(c)
 			desired, dropLimiter, stairLead = stairDesired, stairLimiter, lead
 		end
 
-		-- dont crouch so low that the higher foot's knee would have to fold
-		-- shut. when both cant be satisfied the supporting (lower) foot wins
+		-- don't crouch so low that the higher foot's knee would have to fold shut.
+		-- when both can't be had, the supporting (lower) foot wins. knees don't
+		-- negotiate
 		local foldLimit = math.min(maxL, maxR)
 		if desired > math.max(foldLimit, reachDrop) then
 			desired = math.max(foldLimit, reachDrop)

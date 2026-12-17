@@ -9,9 +9,9 @@ if not IKFoot or not IKFoot.Runtime then return end
 -- setups per player per frame included. off (the default) it costs one
 -- boolean check per stage.
 --
--- what can not be measured from lua: the engine's own bone setup for the
+-- what can't be measured from lua: the engine's own bone setup for the
 -- draw. it does the same work as "our bone setup" below, so count that line
--- twice for the full price of a player.
+-- twice for the full price of a player. yes, twice. that's the job
 
 local RT = IKFoot.Runtime
 RT.Perf = RT.Perf or {}
